@@ -79,14 +79,14 @@ rule!(
     "Update or remove external links that no longer resolve.",
     |cx| {
         let (n, bad) = broken(cx, |l| !l.internal && l.url.as_deref().is_some_and(is_http));
-        // 999 is LinkedIn's answer to automated requests, not a dead link: report it, unscored.
-        let (refused, bad): (Vec<_>, Vec<_>) = bad.into_iter().partition(|(_, s)| *s == 999);
+        // These mean the site refused the request (999 is LinkedIn's), not that the page is gone:
+        // report them, unscored.
+        let (refused, bad): (Vec<_>, Vec<_>) = bad.into_iter().partition(|(_, s)| matches!(*s, 401 | 403 | 429 | 999));
         if bad.is_empty() && refused.is_empty() {
             return vec![R::pass(format!("All {n} external links OK"))];
         }
-        let refused = refused.into_iter().map(|(u, _)| {
-            R::new(Status::Info, "External link could not be checked (999: the site turns away automated requests)")
-                .with_evidence(u)
+        let refused = refused.into_iter().map(|(u, s)| {
+            R::info(format!("External link could not be checked ({s}: the site refused the request)")).with_evidence(u)
         });
         bad.into_iter()
             .map(|(u, s)| R::new(Status::Warn, format!("Broken external link ({})", status_text(s))).with_evidence(u))
@@ -133,7 +133,7 @@ dom_rule!(
     "links/external-rel",
     "External link rel",
     Info,
-    r#"Add rel="noopener" (and noreferrer) to external links, especially those opening new tabs."#,
+    r#"Add rel="noopener" to external links that open a new tab. Old browsers let the opened page control yours without it."#,
     |cx, dom, html| {
         let missing = cx
             .page
@@ -142,6 +142,7 @@ dom_rule!(
             .filter(|l| {
                 !l.internal
                     && l.url.as_deref().is_some_and(is_http)
+                    && !matches!(l.target.as_str(), "" | "_self" | "_parent" | "_top")
                     && !l.rel.contains("noopener")
                     && !l.rel.contains("noreferrer")
             })
@@ -174,10 +175,18 @@ mod tests {
         let mut down = page(html);
         down.link_status = vec![("https://other.test/x".into(), 0)];
         assert_eq!(down.message("links/broken-external"), "Broken external link (no response)");
-        let mut linkedin = page(html);
-        linkedin.link_status = vec![("https://other.test/x".into(), 999)];
-        assert_eq!(linkedin.status("links/broken-external"), Info);
-        assert!(linkedin.message("links/broken-external").starts_with("External link could not be checked (999"));
+        for status in [401, 403, 429, 999] {
+            let mut refused = page(html);
+            refused.link_status = vec![("https://other.test/x".into(), status)];
+            assert_eq!(refused.status("links/broken-external"), Info);
+            let start = format!("External link could not be checked ({status}:");
+            assert!(refused.message("links/broken-external").starts_with(&start));
+        }
+        for status in [404, 410, 500] {
+            let mut dead = page(html);
+            dead.link_status = vec![("https://other.test/x".into(), status)];
+            assert_eq!(dead.status("links/broken-external"), Warn, "{status}");
+        }
     }
 
     #[test]
@@ -194,7 +203,14 @@ mod tests {
         let p = page(r#"<a href="/a"> Click here </a><a href="/b">Pricing</a>"#);
         assert_eq!(p.message("links/weak-anchor-text"), "1 link(s) with generic anchor text");
         assert_eq!(page(r#"<a href="/b">Pricing</a>"#).status("links/weak-anchor-text"), Pass);
-        assert_eq!(page(r#"<a href="https://o.test/" rel="noopener">o</a>"#).status("links/external-rel"), Pass);
-        assert_eq!(page(r#"<a href="https://o.test/">o</a><a href="/in">in</a>"#).status("links/external-rel"), Warn);
+        let rel =
+            |attrs: &str| page(&format!(r#"<a href="https://o.test/" {attrs}>o</a>"#)).status("links/external-rel");
+        for attrs in ["", r#"target="""#, r#"target="_self""#, r#"target="_TOP""#, r#"target="_parent""#] {
+            assert_eq!(rel(attrs), Pass, "same tab: {attrs}");
+        }
+        assert_eq!(rel(r#"target="_blank""#), Warn);
+        assert_eq!(rel(r#"target="partner""#), Warn);
+        assert_eq!(rel(r#"target="_blank" rel="noopener""#), Pass);
+        assert_eq!(page(r#"<a href="/in" target="_blank">in</a>"#).status("links/external-rel"), Pass);
     }
 }

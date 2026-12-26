@@ -247,11 +247,31 @@ fn graph(input: &Input) -> Graph {
     Graph { inbound, outbound: edges.iter().map(HashSet::len).collect(), depth, linked_from }
 }
 
-/// Groups of two or more ok pages sharing a value, largest first.
-fn duplicates(pages: &[SitePage], field: impl Fn(&SitePage) -> Option<&String>) -> Vec<(String, Vec<String>)> {
+/// The URL without its `page` query parameter, the same for every page of a paginated series.
+fn series(u: &str) -> String {
+    let Ok(mut url) = Url::parse(u) else { return u.to_string() };
+    let rest: Vec<&str> =
+        url.query().unwrap_or("").split('&').filter(|p| !p.is_empty() && p.split('=').next() != Some("page")).collect();
+    let rest = rest.join("&");
+    url.set_query((!rest.is_empty()).then_some(&rest));
+    url.into()
+}
+
+/// Groups of two or more pages sharing a value, largest first. Only pages meant for search count:
+/// a canonical to another URL already names the copy to use. With `merge_series`, a paginated
+/// series counts as one page.
+fn duplicates(
+    pages: &[SitePage],
+    merge_series: bool,
+    field: impl Fn(&SitePage) -> Option<&String>,
+) -> Vec<(String, Vec<String>)> {
     let mut groups: BTreeMap<&String, Vec<String>> = BTreeMap::new();
-    for p in pages.iter().filter(|p| p.ok) {
+    let mut seen: HashSet<(&String, String)> = HashSet::new();
+    for p in pages.iter().filter(|p| p.ok && p.indexable) {
         if let Some(v) = field(p) {
+            if merge_series && !seen.insert((v, series(&p.final_url))) {
+                continue;
+            }
             groups.entry(v).or_default().push(p.final_url.clone());
         }
     }
@@ -288,12 +308,16 @@ fn similarity(bits: u32) -> u32 {
     ((256 - bits) * 100 + 128) / 256
 }
 
-/// Near-duplicate pairs (i, j, similarity percent), most similar first.
+/// Near-duplicate pairs of indexable pages (i, j, similarity percent), most similar first.
 // ponytail: every pair is compared, 50 million XOR-and-popcounts at 10,000 pages (about 0.2 s).
 // Band the hashes into buckets first if max_pages ever grows past that.
 fn near_duplicates(pages: &[SitePage]) -> Vec<(usize, usize, u32)> {
-    let hashed: Vec<(usize, [u64; 4])> =
-        pages.iter().enumerate().filter(|(_, p)| p.ok).filter_map(|(i, p)| p.simhash.map(|h| (i, h))).collect();
+    let hashed: Vec<(usize, [u64; 4])> = pages
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.ok && p.indexable)
+        .filter_map(|(i, p)| p.simhash.map(|h| (i, h)))
+        .collect();
     let mut pairs = Vec::new();
     for (k, (a, ha)) in hashed.iter().enumerate() {
         for (b, hb) in &hashed[k + 1..] {
@@ -313,10 +337,11 @@ pub(crate) fn analyze(input: &Input) -> SiteResult {
     let mut findings: Vec<SiteFinding> = Vec::new();
     let mut metrics: Vec<MetricInput> = Vec::new();
 
-    // FR-SITE-01: duplicate titles, descriptions and H1s.
-    let titles = duplicates(pages, |p| p.title.as_ref());
-    let descriptions = duplicates(pages, |p| p.description.as_ref());
-    let h1s = duplicates(pages, |p| p.h1.as_ref());
+    // FR-SITE-01: duplicate titles, descriptions and H1s. Google accepts one title and description
+    // for a whole paginated series.
+    let titles = duplicates(pages, true, |p| p.title.as_ref());
+    let descriptions = duplicates(pages, true, |p| p.description.as_ref());
+    let h1s = duplicates(pages, false, |p| p.h1.as_ref());
     findings.extend(duplicate_findings(&DUP_TITLE, "a", "title", &titles));
     findings.extend(duplicate_findings(&DUP_DESCRIPTION, "a", "meta description", &descriptions));
     findings.extend(duplicate_findings(&DUP_H1, "an", "H1", &h1s));

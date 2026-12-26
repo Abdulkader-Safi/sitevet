@@ -20,7 +20,21 @@ Build log for sitevet, kept per section 13 of `docs/spec/06-build-spec.md`.
 | M11 tech stack | Done. Merged in PR #13, released in 0.6.0 on 2026-11-23 |
 | HTML report redesign (option C) | Merged in PR #14, released in 0.6.0 on 2026-11-23. Fix for the page link scrolling the whole report merged in PR #15, released in 0.6.1. Page detail built from inline JSON (about 70 times fewer elements) and a clearer empty category filter merged in PR #16, released in 0.6.2 |
 | Update check and `sitevet update` (FR-CLI-08, FR-CLI-09) | Merged in PR #17, released in 0.7.0 on 2026-11-23 |
+| Rule fixes from issues #18 to #27 | Built on the branch `fix/open-issues`, not released |
 | M12 to M14     | Not started                              |
+
+## Rule fixes from issues #18 to #27
+
+Ten issues found while using 0.7.0, nine of them false alarms or double counting. Each fix has a test that failed first. The rule count goes from 105 to 104.
+
+### Decisions made
+
+- #23: `core-seo/robots-meta-indexable` is gone. `crawlability/page-indexable` fails on a noindex start page and is info on other pages. `crawlability/sitemap-not-crawlable` still warns when the sitemap lists a noindex page.
+- #20: `structured-data/org-or-website` stays a page rule and warns only on the start page. A site with Organization on its about page alone still gets that one warning.
+- #21: pages with a canonical to another URL, or with noindex, are left out of the duplicate checks. URLs that differ only by `page` count as one for titles and descriptions, but not for H1s or near-duplicates.
+- #19: only inline styles are read. An image positioned by a stylesheet still warns.
+- #27: `--media` and `--media-max-requests` are hidden from the help and still parse. Turning media on is an error in every build until M12.
+- Stage 03 of the spec lists the differences from the TS package. Stage 06 still needs regenerating.
 
 ## M11: tech stack fingerprinting
 

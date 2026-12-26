@@ -5,17 +5,17 @@ expression: text
 sitevet <version>  http://fixture.test
 up to 100 pages, depth 5
 crawling...
-crawled 5 pages, running 490 checks
-1/5  http://fixture.test/  76/100  WARN
+crawled 5 pages, running 485 checks
+1/5  http://fixture.test/  75/100  WARN
 2/5  http://fixture.test/about.html  72/100  WARN
-3/5  http://fixture.test/orphan.html  72/100  WARN
-4/5  http://fixture.test/contact.html  64/100  WARN
+3/5  http://fixture.test/orphan.html  71/100  WARN
+4/5  http://fixture.test/contact.html  63/100  WARN
 5/5  http://fixture.test/missing.html  65/100  WARN
 
 Score  0/100  FAIL
   analytics              63  WARN  0 fail, 5 warn
   content                92  PASS  0 fail, 6 warn
-  core-seo               53  WARN  11 fail, 26 warn
+  core-seo               43  FAIL  11 fail, 26 warn
   crawlability           86  WARN  0 fail, 7 warn
   eeat                   38  FAIL  0 fail, 5 warn
   images                100  PASS  0 fail, 0 warn
@@ -25,7 +25,7 @@ Score  0/100  FAIL
   performance            58  WARN  0 fail, 15 warn
   security               47  FAIL  5 fail, 25 warn
   social-media           38  FAIL  0 fail, 10 warn
-  structured-data        80  WARN  0 fail, 10 warn
+  structured-data        91  PASS  0 fail, 6 warn
   url-structure         100  PASS  0 fail, 0 warn
 5 pages audited
 1 URL blocked by robots.txt

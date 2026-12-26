@@ -97,8 +97,8 @@ dom_rule!(
         let address = crate::trust::has_address(cx, dom);
         match (phone, address) {
             (true, true) => vec![R::pass("Phone number and address found")],
-            (true, false) => vec![R::warn("Phone number found, no address")],
-            (false, true) => vec![R::warn("Address found, no phone number")],
+            (true, false) => vec![R::info("Phone number found, no address")],
+            (false, true) => vec![R::info("Address found, no phone number")],
             (false, false) => vec![R::info("No phone number or address on the page")],
         }
     }

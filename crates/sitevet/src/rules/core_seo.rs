@@ -18,7 +18,6 @@ pub(super) fn rules() -> Vec<Arc<dyn Rule>> {
         Arc::new(CanonicalPresent),
         Arc::new(CharsetDeclared),
         Arc::new(ViewportPresent),
-        Arc::new(RobotsMetaIndexable),
         Arc::new(OpenGraphBasics),
     ]
 }
@@ -181,22 +180,6 @@ dom_rule!(
 );
 
 dom_rule!(
-    RobotsMetaIndexable,
-    "core-seo/robots-meta-indexable",
-    "Page is indexable",
-    Error,
-    "Remove noindex from the robots meta tag if this page should appear in search.",
-    |cx, dom, html| {
-        let r = attr(dom, r#"meta[name="robots"]"#, "content").unwrap_or_default().to_lowercase();
-        if r.contains("noindex") {
-            vec![R::fail("Robots meta has noindex").with_evidence(r)]
-        } else {
-            vec![R::pass("No noindex in robots meta")]
-        }
-    }
-);
-
-dom_rule!(
     OpenGraphBasics,
     "core-seo/open-graph-basics",
     "Open Graph basics",
@@ -271,15 +254,13 @@ mod tests {
     }
 
     #[test]
-    fn charset_robots_og() {
+    fn charset_og() {
         assert_eq!(page(r#"<meta charset="utf-8">"#).status("core-seo/charset-declared"), Pass);
         assert_eq!(
             page("<p>x</p>").header("content-type", "text/html; charset=UTF-8").status("core-seo/charset-declared"),
             Pass
         );
         assert_eq!(page("<p>x</p>").status("core-seo/charset-declared"), Warn);
-        assert_eq!(page(r#"<meta name="robots" content="NOINDEX">"#).status("core-seo/robots-meta-indexable"), Fail);
-        assert_eq!(page(r#"<meta name="robots" content="index">"#).status("core-seo/robots-meta-indexable"), Pass);
         let og = r#"<meta property="og:title" content="a"><meta property="og:description" content="b"><meta property="og:image" content="c">"#;
         assert_eq!(page(og).status("core-seo/open-graph-basics"), Pass);
         assert_eq!(

@@ -230,6 +230,13 @@ pub struct RuleCx<'a> {
     pub site: &'a SiteData,
 }
 
+impl RuleCx<'_> {
+    /// True on the page the audit started from: the crawl gives depth 0 to no other page.
+    pub(crate) fn is_start_page(&self) -> bool {
+        self.page.depth == 0
+    }
+}
+
 /// One check. Rules are synchronous: every network result they need is fetched before their stage.
 pub trait Rule: Send + Sync {
     fn meta(&self) -> RuleMeta;

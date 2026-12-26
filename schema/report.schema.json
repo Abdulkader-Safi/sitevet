@@ -544,7 +544,7 @@
           "minimum": 0
         },
         "media": {
-          "description": "Image size probes. Needs the `media` feature. Default false.",
+          "description": "Image size probes. Planned, not built yet: true is an error. Default false.",
           "type": "boolean",
           "default": false
         },

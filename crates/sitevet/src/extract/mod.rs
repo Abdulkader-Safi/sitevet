@@ -73,6 +73,9 @@ pub struct Link {
     pub text: String,
     /// Lowercased.
     pub rel: String,
+    /// The `target` attribute, lowercased. Empty when not set.
+    #[serde(default)]
+    pub target: String,
     /// Same origin as the start URL.
     pub internal: bool,
     /// Inside the main content, not in nav, aside, header or footer chrome.
@@ -165,6 +168,7 @@ pub(crate) fn extract(dom: &Html, page: &mut PageData, origin: &url::Origin) {
                 url: url.map(String::from),
                 text: a.text().collect::<String>().trim().to_string(),
                 rel: attr(&a, "rel").unwrap_or_default().to_lowercase(),
+                target: attr(&a, "target").unwrap_or_default().to_lowercase(),
                 in_main: main_links.contains(&a.id()),
                 href,
             }

@@ -173,6 +173,13 @@ mod tests {
             r#"<script type="application/ld+json">{"@type":"Organization","address":{"@type":"PostalAddress","streetAddress":"1 Main Street"}}</script><p>x</p>"#,
         );
         assert_eq!(ld_only.status("eeat/contact-details"), Status::Info);
+        // Half the details never scores below none of them (issue #26).
+        let phone = page(r#"<a href="tel:+96522223333">Call</a>"#);
+        assert_eq!(phone.message("eeat/contact-details"), "Phone number found, no address");
+        assert_eq!(phone.status("eeat/contact-details"), Status::Info);
+        let address = page("<address>12 Main Street, Springfield</address>");
+        assert_eq!(address.message("eeat/contact-details"), "Address found, no phone number");
+        assert_eq!(address.status("eeat/contact-details"), Status::Info);
         assert_eq!(value(&page("<p>x</p>").metric("eeat/citation-quality")).1, Some(Missing));
     }
 }

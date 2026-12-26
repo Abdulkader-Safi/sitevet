@@ -35,3 +35,37 @@ fn one_changed_paragraph_is_near_and_unrelated_text_is_far() {
     assert!(far > 100, "unrelated: {far} bits");
     assert!(simhash(&tokenize("too few words")).is_none());
 }
+
+fn list_page(url: &str, canonical: &str) -> super::SitePage {
+    let mut p = crate::PageData::default();
+    p.url = url.into();
+    p.final_url = url.into();
+    p.status = 200;
+    p.title = Some("List".into());
+    p.canonical = Some(canonical.into());
+    p.simhash = simhash(&tokenize(BASE));
+    super::SitePage::new(&p)
+}
+
+/// Issue #21: a page whose canonical points elsewhere has already named the copy to use.
+#[test]
+fn canonicalised_copies_are_not_duplicates() {
+    let url = "https://a.test/list";
+    let copy = [list_page(url, "/list"), list_page("https://a.test/print", "/list")];
+    assert!(super::duplicates(&copy, false, |p| p.title.as_ref()).is_empty());
+    assert!(super::near_duplicates(&copy).is_empty());
+    let own = [list_page(url, "/list"), list_page("https://a.test/print", "/print")];
+    assert_eq!(super::duplicates(&own, false, |p| p.title.as_ref())[0].1.len(), 2);
+    assert_eq!(super::near_duplicates(&own).len(), 1);
+}
+
+/// Issue #21: a paginated series may share its title, but still clashes with other pages.
+#[test]
+fn a_paginated_series_counts_once() {
+    let at = |path: &str| list_page(&format!("https://a.test{path}"), path);
+    let series = [at("/list"), at("/list?page=2"), at("/list?page=3")];
+    assert!(super::duplicates(&series, true, |p| p.title.as_ref()).is_empty());
+    assert_eq!(super::duplicates(&series, false, |p| p.title.as_ref())[0].1.len(), 3);
+    let mixed = [at("/list?sort=a"), at("/list?sort=a&page=2"), at("/list?sort=b"), at("/other")];
+    assert_eq!(super::duplicates(&mixed, true, |p| p.title.as_ref())[0].1.len(), 3);
+}
