@@ -38,6 +38,10 @@ static BUSINESS_PROFILE: LazyLock<regex::Regex> = LazyLock::new(|| {
         r"(?i)^https?://(g\.page|maps\.app\.goo\.gl|business\.google\.com|g\.co/kgs|maps\.google\.[a-z.]+|(www\.)?google\.[a-z.]+/maps)",
     )
 });
+/// Links to a place on Google Maps.
+static MAP_LINK: LazyLock<regex::Regex> = LazyLock::new(|| {
+    re(r"(?i)^https?://(maps\.google\.[a-z.]+|(www\.)?google\.[a-z.]+/maps|maps\.app\.goo\.gl|goo\.gl/maps)([/?#]|$)")
+});
 
 static AUTHORITATIVE: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     include_str!("../data/authoritative-domains.txt")
@@ -162,7 +166,8 @@ pub(crate) fn same_phone(a: &str, b: &str) -> bool {
 }
 
 /// A street address visitors can see: an `<address>` element, PostalAddress microdata or RDFa
-/// (both mark up visible text), or a street pattern in the text. JSON-LD alone is not on the page.
+/// (both mark up visible text), a Google Maps link with a number in its text, or a street pattern
+/// in the text. JSON-LD alone is not on the page.
 pub(crate) fn has_address(cx: &RuleCx<'_>, dom: &Html) -> bool {
     let visible_markup = cx
         .page
@@ -171,7 +176,14 @@ pub(crate) fn has_address(cx: &RuleCx<'_>, dom: &Html) -> bool {
         .filter(|i| i.source != crate::SchemaSource::JsonLd)
         .flat_map(|i| i.node.walk())
         .any(|n| n.is("PostalAddress") || n.has("streetAddress"));
-    !all(dom, "address").is_empty() || visible_markup || STREET.is_match(&cx.page.text)
+    // The number keeps "Get directions" and "View on map" out.
+    let map_link = || {
+        cx.page
+            .links
+            .iter()
+            .any(|l| l.text.contains(char::is_numeric) && l.url.as_deref().is_some_and(|u| MAP_LINK.is_match(u)))
+    };
+    !all(dom, "address").is_empty() || visible_markup || map_link() || STREET.is_match(&cx.page.text)
 }
 
 pub(crate) enum Disclosure {
