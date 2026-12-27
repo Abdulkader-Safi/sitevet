@@ -21,7 +21,7 @@ Build log for sitevet, kept per section 13 of `docs/spec/06-build-spec.md`.
 | HTML report redesign (option C) | Merged in PR #14, released in 0.6.0 on 2026-11-23. Fix for the page link scrolling the whole report merged in PR #15, released in 0.6.1. Page detail built from inline JSON (about 70 times fewer elements) and a clearer empty category filter merged in PR #16, released in 0.6.2 |
 | Update check and `sitevet update` (FR-CLI-08, FR-CLI-09) | Merged in PR #17, released in 0.7.0 on 2026-11-23 |
 | Rule fixes from issues #18 to #27 | Merged in PR #28, released in 0.8.0 on 2026-12-27 |
-| Fixes for issues #29 and #30 | On the branch `fix/issues-29-30` |
+| Fixes for issues #29 and #30 | Merged in PR #31, released in 0.8.1 on 2026-12-27 |
 | M12 to M14     | Not started                              |
 
 ## Fixes for issues #29 and #30
