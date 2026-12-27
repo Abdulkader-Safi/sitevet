@@ -28,7 +28,9 @@ rule!(
     "Resolve the WCAG issues flagged by axe-core. Each issue links to detailed guidance.",
     |cx| {
         let Some(data) = cx.rendered.filter(|d| d.ok) else {
-            return vec![R::warn("Page could not be rendered for accessibility checks")];
+            // The one finding for a failed render: the performance rules say "Not measured".
+            let reason = cx.rendered.and_then(|d| d.error.as_deref()).unwrap_or("no reason given");
+            return vec![R::warn(format!("Page could not be rendered: {reason}"))];
         };
         let violations = data.axe.iter().map(|v| {
             let severity = impact_severity(v.impact.as_deref());
@@ -108,6 +110,11 @@ mod tests {
     #[test]
     fn unrendered_and_clean_pages() {
         assert_eq!(page("<p>x</p>").status("accessibility/axe"), Warn);
+        // Issue #29: this rule reports a failed render, with the reason.
+        let mut failed = page("<p>x</p>");
+        failed.rendered = Some(RenderedData { error: Some("net::ERR_EMPTY_RESPONSE".into()), ..Default::default() });
+        assert_eq!(failed.status("accessibility/axe"), Warn);
+        assert_eq!(failed.message("accessibility/axe"), "Page could not be rendered: net::ERR_EMPTY_RESPONSE");
         let mut clean = page("<p>x</p>");
         clean.rendered = Some(RenderedData { ok: true, ..Default::default() });
         assert_eq!(clean.message("accessibility/axe"), "No accessibility violations found by axe-core");

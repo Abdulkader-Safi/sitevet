@@ -182,4 +182,30 @@ mod tests {
         assert_eq!(address.status("eeat/contact-details"), Status::Info);
         assert_eq!(value(&page("<p>x</p>").metric("eeat/citation-quality")).1, Some(Missing));
     }
+
+    /// Issue #30: an address linked to Google Maps counts, "Get directions" does not.
+    #[test]
+    fn address_in_a_maps_link() {
+        let footer = |href: &str, label: &str| {
+            page(&format!(
+                r#"<footer><a href="tel:+96565090505">+965 6509 0505</a> <a href="{href}">{label}</a></footer>"#
+            ))
+            .message("eeat/contact-details")
+        };
+        let address = "Floor 7 Office 23, Central Plaza Building, Salem Al Mubarak St, Salmiya 20004";
+        for href in [
+            "https://maps.google.com/?cid=15869207511270841698",
+            "https://www.google.com.kw/maps/place/x",
+            "https://maps.app.goo.gl/abc123",
+            "https://goo.gl/maps/abc123",
+        ] {
+            assert_eq!(footer(href, address), "Phone number and address found", "{href}");
+            assert_eq!(footer(href, "Get directions"), "Phone number found, no address", "{href}");
+        }
+        assert_eq!(
+            footer("https://maps.google.com/?cid=1", "\u{637}\u{627}\u{628}\u{642} \u{667}"),
+            "Phone number and address found"
+        );
+        assert_eq!(footer("https://example.com/maps", address), "Phone number found, no address");
+    }
 }

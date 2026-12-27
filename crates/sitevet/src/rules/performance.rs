@@ -325,10 +325,13 @@ dom_rule!(
     }
 );
 
-/// Unrendered pages warn, pages without numbers get a neutral info, the rest go to `judge`.
+/// Pages without numbers get a neutral info, the rest go to `judge`. `accessibility/axe` warns about
+/// a failed render; here the reason is evidence, for audits that leave accessibility out.
 fn with_metrics(rendered: Option<&RenderedData>, judge: impl Fn(&PerfMetrics) -> R) -> Vec<R> {
     let Some(data) = rendered.filter(|d| d.ok) else {
-        return vec![R::warn("Page could not be rendered for performance checks")];
+        let mut r = R::info("Not measured (the page could not be rendered)");
+        r.evidence = rendered.and_then(|d| d.error.clone());
+        return vec![r];
     };
     match &data.metrics {
         Some(m) => vec![judge(m)],
@@ -564,7 +567,15 @@ mod tests {
         assert_eq!(mid.message("performance/lcp"), "LCP needs work (3.00s)");
         assert_eq!(mid.status("performance/cls"), Warn);
         assert_eq!(rendered(PerfMetrics::default()).status("performance/lcp"), Info);
-        assert_eq!(page("<p>x</p>").status("performance/lcp"), Warn);
+        // Issue #29: a failed render is not a performance problem, so nothing here is scored.
+        let mut failed = page("<p>x</p>");
+        failed.rendered = Some(RenderedData { error: Some("net::ERR_EMPTY_RESPONSE".into()), ..Default::default() });
+        for id in ["lcp", "cls", "ttfb", "dom-size", "page-weight", "request-count"] {
+            let r = failed.results(&format!("performance/{id}")).remove(0);
+            assert_eq!(r.status, Info, "{id}");
+            assert_eq!(r.message, "Not measured (the page could not be rendered)");
+            assert_eq!(r.evidence.as_deref(), Some("net::ERR_EMPTY_RESPONSE"));
+        }
         let mut unmeasured = page("<p>x</p>");
         unmeasured.rendered = Some(RenderedData { ok: true, ..Default::default() });
         assert_eq!(unmeasured.message("performance/ttfb"), "Not measured (no performance provider)");
