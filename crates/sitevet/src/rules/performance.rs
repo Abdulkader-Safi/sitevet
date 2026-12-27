@@ -204,7 +204,10 @@ dom_rule!(
             .into_iter()
             .filter(|s| {
                 let e = s.value();
-                e.attr("defer").is_none() && e.attr("async").is_none() && e.attr("type").unwrap_or("") != "module"
+                e.attr("defer").is_none()
+                    && e.attr("async").is_none()
+                    && e.attr("type").unwrap_or("") != "module"
+                    && e.attr("nomodule").is_none() // never fetched by browsers with ES modules
             })
             .count();
         if blocking == 0 {
@@ -227,6 +230,32 @@ dom_rule!(
     }
 );
 
+/// True when the browser runs a script with this `type`. JSON-LD, import maps and templates are data.
+fn is_javascript(kind: Option<&str>) -> bool {
+    let kind = kind.unwrap_or("").trim().to_lowercase();
+    // Then the JavaScript MIME types of the WHATWG MIME Sniffing standard.
+    matches!(
+        kind.as_str(),
+        "" | "module"
+            | "application/ecmascript"
+            | "application/javascript"
+            | "application/x-ecmascript"
+            | "application/x-javascript"
+            | "text/ecmascript"
+            | "text/javascript"
+            | "text/javascript1.0"
+            | "text/javascript1.1"
+            | "text/javascript1.2"
+            | "text/javascript1.3"
+            | "text/javascript1.4"
+            | "text/javascript1.5"
+            | "text/jscript"
+            | "text/livescript"
+            | "text/x-ecmascript"
+            | "text/x-javascript"
+    )
+}
+
 dom_rule!(
     InlineScriptSize,
     "performance/inline-script-size",
@@ -234,7 +263,11 @@ dom_rule!(
     Info,
     "Move large inline scripts to cacheable external files.",
     |cx, dom, html| {
-        let bytes: usize = all(dom, "script:not([src])").into_iter().map(|s| js_len(&text(s))).sum();
+        let bytes: usize = all(dom, "script:not([src])")
+            .into_iter()
+            .filter(|s| is_javascript(s.value().attr("type")))
+            .map(|s| js_len(&text(s)))
+            .sum();
         let kb = bytes as f64 / 1000.0;
         if bytes <= 30_000 {
             vec![R::pass(format!("{kb:.1}KB inline JS"))]
@@ -458,6 +491,12 @@ mod tests {
             page(r#"<head><script src="/a.js" async></script></head>"#).status("performance/render-blocking-scripts"),
             Pass
         );
+        // Browsers with ES modules never fetch a nomodule script.
+        assert_eq!(
+            page(r#"<head><script src="/polyfills.js" nomodule></script></head>"#)
+                .status("performance/render-blocking-scripts"),
+            Pass
+        );
         let css: String = (0..6).map(|i| format!(r#"<link rel="stylesheet" href="/{i}.css">"#)).collect();
         assert_eq!(page(&css).message("performance/stylesheet-count"), "6 stylesheets");
         assert_eq!(page("<script>var a=1;</script>").message("performance/inline-script-size"), "0.0KB inline JS");
@@ -465,6 +504,13 @@ mod tests {
             page(&format!("<script>{}</script>", "x".repeat(30_001))).status("performance/inline-script-size"),
             Warn
         );
+        let typed = |t: &str| page(&format!(r#"<script type="{t}">{}</script>"#, "x".repeat(30_001)));
+        for t in ["application/ld+json", "application/json", "importmap", "text/template"] {
+            assert_eq!(typed(t).message("performance/inline-script-size"), "0.0KB inline JS", "{t}");
+        }
+        for t in ["", "module", "text/javascript", " Application/JavaScript "] {
+            assert_eq!(typed(t).status("performance/inline-script-size"), Warn, "{t}");
+        }
         assert_eq!(
             page("<p>x</p>").header("content-encoding", "br").message("performance/text-compression"),
             "Compressed (br)"

@@ -1,8 +1,10 @@
 //! images rules, ported from the TS package's `src/rules/images.ts`.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
-use super::kit::re;
+use regex::Regex;
+
+use super::kit::{all, re};
 use crate::{Image, Rule, RuleResult as R};
 
 const CATEGORY: &str = "images";
@@ -22,10 +24,6 @@ fn abs(i: &Image) -> &str {
     i.url.as_deref().unwrap_or("")
 }
 
-fn set(v: &Option<String>) -> bool {
-    v.as_deref().is_some_and(|s| !s.is_empty())
-}
-
 dom_rule!(
     ImgAlt,
     "images/img-alt",
@@ -42,6 +40,16 @@ dom_rule!(
     }
 );
 
+/// Inline `position: absolute` or `fixed`: out of the page flow, so its size moves nothing else.
+// ponytail: inline styles only. Positions set in a stylesheet need the browser to resolve them.
+fn out_of_flow(style: &str) -> bool {
+    // Compiled once: this runs for every image, and a page can hold hundreds of thousands.
+    #[allow(clippy::expect_used)] // literal pattern, covered by tests
+    static POSITION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)(^|;)\s*position\s*:\s*(absolute|fixed)\b").expect("valid regex"));
+    POSITION.is_match(style)
+}
+
 dom_rule!(
     ImgDimensions,
     "images/img-dimensions",
@@ -49,9 +57,15 @@ dom_rule!(
     Warning,
     "Set width and height attributes on images to prevent layout shift.",
     |cx, dom, html| {
-        let missing = cx.page.images.iter().filter(|i| !set(&i.width) || !set(&i.height)).count();
+        let set = |i: &scraper::node::Element, name: &str| i.attr(name).is_some_and(|v| !v.is_empty());
+        let missing = all(dom, "img")
+            .into_iter()
+            .map(|i| i.value())
+            .filter(|i| !set(i, "width") || !set(i, "height"))
+            .filter(|i| !out_of_flow(i.attr("style").unwrap_or("")))
+            .count();
         if missing == 0 {
-            vec![R::pass("All images have width and height")]
+            vec![R::pass("All in-flow images have width and height")]
         } else {
             vec![R::warn(format!("{missing} image(s) missing width/height"))]
         }
@@ -144,6 +158,18 @@ mod tests {
         assert_eq!(bad.results("images/img-alt")[0].evidence.as_deref(), Some("/IMG_1234.jpg, "));
         assert_eq!(bad.status("images/img-dimensions"), Warn);
         assert_eq!(bad.status("images/img-empty-src"), Fail);
+    }
+
+    /// An image out of the page flow can't shift the layout, so it needs no width or height.
+    #[test]
+    fn positioned_images_need_no_dimensions() {
+        let status =
+            |style: &str| page(&format!(r#"<img src="/a.webp" style="{style}">"#)).status("images/img-dimensions");
+        assert_eq!(status("position:absolute;inset:0;width:100%;height:100%"), Pass);
+        assert_eq!(status("inset:0; POSITION : Fixed !important"), Pass);
+        for style in ["position:relative", "object-position:absolute", "width:100%"] {
+            assert_eq!(status(style), Warn, "{style}");
+        }
     }
 
     #[test]

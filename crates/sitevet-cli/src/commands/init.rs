@@ -42,7 +42,7 @@ screenshots = false
 # psi_key = ""
 psi_max_pages = 5
 
-# Image size probes.
+# Image size probes: planned, not built yet. Leave media off.
 media = false
 media_max_requests = 200
 

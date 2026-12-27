@@ -129,11 +129,11 @@ pub struct AuditArgs {
     /// Pages sent to PageSpeed Insights. Default 5.
     #[arg(long, help_heading = "Audit options")]
     pub psi_max_pages: Option<u32>,
-    /// Image size probes.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", help_heading = "Audit options")]
+    /// Image size probes. Planned: hidden until they are built (M12).
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", hide = true)]
     pub media: Option<bool>,
-    /// Default 200.
-    #[arg(long, help_heading = "Audit options")]
+    /// Default 200. Hidden with `media`.
+    #[arg(long, hide = true)]
     pub media_max_requests: Option<u32>,
     /// Page screenshots. Needs --browser.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", help_heading = "Audit options")]
@@ -347,6 +347,14 @@ mod tests {
         assert_eq!(json(&from_flags), json(&from_toml));
         assert_eq!(from_flags.psi_key, from_toml.psi_key, "psi_key is never serialised, so compare it directly");
         assert_ne!(json(&from_flags), json(&sitevet::Options::default()));
+    }
+
+    /// `--media` still parses, but the help must not offer it until the probes exist (issue #27).
+    #[test]
+    fn help_leaves_out_media() {
+        let mut cmd = <Cli as clap::CommandFactory>::command();
+        let help = cmd.find_subcommand_mut("audit").unwrap().render_long_help().to_string();
+        assert!(help.contains("--screenshots") && !help.contains("--media"), "{help}");
     }
 
     #[test]

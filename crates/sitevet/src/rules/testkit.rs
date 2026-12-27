@@ -14,6 +14,8 @@ pub(crate) struct Page {
     pub headers: Vec<(String, String)>,
     pub status: u16,
     pub redirects: usize,
+    /// Clicks from the start page. 0 is the start page itself.
+    pub depth: u32,
     pub site: SiteData,
     /// Status for every link not listed in `link_status`.
     pub links_ok: bool,
@@ -32,6 +34,7 @@ pub(crate) fn page(html: &str) -> Page {
         headers: Vec::new(),
         status: 200,
         redirects: 0,
+        depth: 0,
         site: SiteData {
             origin: "https://example.com".into(),
             start_url: "https://example.com/".into(),
@@ -75,6 +78,7 @@ impl Page {
             url: self.url.clone(),
             final_url: self.url.clone(),
             status: self.status,
+            depth: self.depth,
             headers: self.headers.clone(),
             redirect_chain: vec!["https://example.com/hop".into(); self.redirects],
             html_bytes: self.html.len() as u64,

@@ -72,7 +72,10 @@ dom_rule!(
         let meta = attr(dom, r#"meta[name="robots"]"#, "content").unwrap_or_default().to_lowercase();
         let x = header(cx.page, "x-robots-tag").unwrap_or_default().to_lowercase();
         if meta.contains("noindex") || x.contains("noindex") {
-            vec![R::fail("Page is set to noindex")]
+            // Past the start page it is often there on purpose, such as on search results. The site
+            // check `crawlability/sitemap-not-crawlable` warns when the sitemap lists such a page.
+            let msg = "Page is set to noindex";
+            vec![if cx.is_start_page() { R::fail(msg) } else { R::info(msg) }]
         } else {
             vec![R::pass("Page is indexable")]
         }
@@ -117,7 +120,7 @@ dom_rule!(
 
 #[cfg(test)]
 mod tests {
-    use crate::Status::{Fail, Pass, Warn};
+    use crate::Status::{Fail, Info, Pass, Warn};
     use crate::rules::testkit::page;
 
     #[test]
@@ -141,6 +144,10 @@ mod tests {
     fn indexable_canonical_header() {
         assert_eq!(page("<p>x</p>").status("crawlability/page-indexable"), Pass);
         assert_eq!(page("<p>x</p>").header("x-robots-tag", "noindex").status("crawlability/page-indexable"), Fail);
+        let mut noindex = page(r#"<meta name="robots" content="NOINDEX, follow">"#);
+        assert_eq!(noindex.status("crawlability/page-indexable"), Fail, "start page");
+        noindex.depth = 1;
+        assert_eq!(noindex.status("crawlability/page-indexable"), Info, "often on purpose past the start page");
         let c = page(r#"<link rel="canonical" href="/good">"#);
         assert_eq!(c.results("crawlability/canonical-valid")[0].evidence.as_deref(), Some("https://example.com/good"));
         assert_eq!(page("<p>x</p>").status("crawlability/canonical-valid"), Warn);

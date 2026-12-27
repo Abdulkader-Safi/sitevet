@@ -10,11 +10,11 @@ Overall score: **0/100** (Poor). 5 pages audited on 2026-01-01T00:00:00Z in 1.0 
 
 | Category | Score | Fail | Warn | Pass |
 | --- | --- | --- | --- | --- |
-| Core SEO | 53 | 11 | 26 | 20 |
+| Core SEO | 43 | 11 | 26 | 15 |
 | Content | 92 | 0 | 6 | 26 |
 | Links | 90 | 1 | 0 | 25 |
 | Images | 100 | 0 | 0 | 30 |
-| Structured data | 80 | 0 | 10 | 40 |
+| Structured data | 91 | 0 | 6 | 40 |
 | Security | 47 | 5 | 25 | 20 |
 | Crawlability | 86 | 0 | 7 | 27 |
 | URL structure | 100 | 0 | 0 | 40 |
@@ -88,7 +88,7 @@ None found.
 
 ## Pages
 
-### http://fixture.test/ (score 76/100)
+### http://fixture.test/ (score 75/100)
 
 #### Core SEO
 
@@ -101,7 +101,7 @@ None found.
 | WARN | core-seo/canonical-present | No canonical link |  |
 | WARN | core-seo/open-graph-basics | Missing Open Graph tags: og:title, og:description, og:image |  |
 
-5 other checks passed.
+4 other checks passed.
 
 #### Content
 
@@ -463,7 +463,7 @@ None found.
 | WARN | core-seo/canonical-present | No canonical link |  |
 | WARN | core-seo/open-graph-basics | Missing Open Graph tags: og:title, og:description, og:image |  |
 
-4 other checks passed.
+3 other checks passed.
 
 #### Content
 
@@ -485,8 +485,8 @@ All 6 checks passed.
 
 | Status | Rule | Message | Evidence |
 | --- | --- | --- | --- |
-| WARN | structured-data/org-or-website | No Organization or WebSite schema |  |
 | WARN | structured-data/jsonld-present | No JSON-LD structured data |  |
+| INFO | structured-data/org-or-website | No Organization or WebSite schema (only the start page needs it) |  |
 | INFO | structured-data/breadcrumb-valid | No breadcrumb schema |  |
 | INFO | structured-data/faqpage-valid | No FAQPage schema |  |
 | INFO | structured-data/howto-valid | No HowTo schema |  |
@@ -808,7 +808,7 @@ None found.
 | CCBot | allowed |
 | Google-Extended | allowed |
 
-### http://fixture.test/orphan.html (score 72/100)
+### http://fixture.test/orphan.html (score 71/100)
 
 #### Core SEO
 
@@ -822,7 +822,7 @@ None found.
 | WARN | core-seo/canonical-present | No canonical link |  |
 | WARN | core-seo/open-graph-basics | Missing Open Graph tags: og:title, og:description, og:image |  |
 
-4 other checks passed.
+3 other checks passed.
 
 #### Content
 
@@ -844,8 +844,8 @@ All 6 checks passed.
 
 | Status | Rule | Message | Evidence |
 | --- | --- | --- | --- |
-| WARN | structured-data/org-or-website | No Organization or WebSite schema |  |
 | WARN | structured-data/jsonld-present | No JSON-LD structured data |  |
+| INFO | structured-data/org-or-website | No Organization or WebSite schema (only the start page needs it) |  |
 | INFO | structured-data/breadcrumb-valid | No breadcrumb schema |  |
 | INFO | structured-data/faqpage-valid | No FAQPage schema |  |
 | INFO | structured-data/howto-valid | No HowTo schema |  |
@@ -1160,7 +1160,7 @@ None found.
 | CCBot | allowed |
 | Google-Extended | allowed |
 
-### http://fixture.test/contact.html (score 64/100)
+### http://fixture.test/contact.html (score 63/100)
 
 #### Core SEO
 
@@ -1175,7 +1175,7 @@ None found.
 | WARN | core-seo/canonical-present | No canonical link |  |
 | WARN | core-seo/open-graph-basics | Missing Open Graph tags: og:title, og:description, og:image |  |
 
-3 other checks passed.
+2 other checks passed.
 
 #### Content
 
@@ -1201,8 +1201,8 @@ All 6 checks passed.
 
 | Status | Rule | Message | Evidence |
 | --- | --- | --- | --- |
-| WARN | structured-data/org-or-website | No Organization or WebSite schema |  |
 | WARN | structured-data/jsonld-present | No JSON-LD structured data |  |
+| INFO | structured-data/org-or-website | No Organization or WebSite schema (only the start page needs it) |  |
 | INFO | structured-data/breadcrumb-valid | No breadcrumb schema |  |
 | INFO | structured-data/faqpage-valid | No FAQPage schema |  |
 | INFO | structured-data/howto-valid | No HowTo schema |  |
@@ -1560,7 +1560,7 @@ HTTP status 404.
 | WARN | core-seo/charset-declared | No charset declared |  |
 | WARN | core-seo/open-graph-basics | Missing Open Graph tags: og:title, og:description, og:image |  |
 
-2 other checks passed.
+1 other check passed.
 
 #### Content
 
@@ -1583,8 +1583,8 @@ All 6 checks passed.
 
 | Status | Rule | Message | Evidence |
 | --- | --- | --- | --- |
-| WARN | structured-data/org-or-website | No Organization or WebSite schema |  |
 | WARN | structured-data/jsonld-present | No JSON-LD structured data |  |
+| INFO | structured-data/org-or-website | No Organization or WebSite schema (only the start page needs it) |  |
 | INFO | structured-data/breadcrumb-valid | No breadcrumb schema |  |
 | INFO | structured-data/faqpage-valid | No FAQPage schema |  |
 | INFO | structured-data/howto-valid | No HowTo schema |  |

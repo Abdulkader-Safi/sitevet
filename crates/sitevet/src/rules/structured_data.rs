@@ -45,10 +45,12 @@ dom_rule!(
     "structured-data/org-or-website",
     "Organization or WebSite schema",
     Warning,
-    "Add Organization or WebSite JSON-LD so search engines understand the site entity and can show a knowledge panel.",
+    "Add Organization or WebSite JSON-LD to the home page so search engines understand the site entity and can show a knowledge panel.",
     |cx, dom, html| {
         if re(r#""@type"\s*:\s*"(Organization|WebSite|LocalBusiness)""#).is_match(html) {
             vec![R::pass("Organization or WebSite schema present")]
+        } else if !cx.is_start_page() {
+            vec![R::info("No Organization or WebSite schema (only the start page needs it)")]
         } else {
             vec![R::warn("No Organization or WebSite schema")]
         }
@@ -341,7 +343,10 @@ mod tests {
         let bare = page(&ld(r#"{"@type":"Organization"}"#));
         assert_eq!(bare.status("structured-data/org-sameas"), Warn);
         assert_eq!(bare.status("structured-data/org-logo"), Warn);
-        assert_eq!(page("<p>x</p>").status("structured-data/org-or-website"), Warn);
+        assert_eq!(page("<p>x</p>").status("structured-data/org-or-website"), Warn, "start page");
+        let mut inner = page("<p>x</p>");
+        inner.depth = 1;
+        assert_eq!(inner.status("structured-data/org-or-website"), Info, "the schema belongs on the home page");
     }
 
     #[test]

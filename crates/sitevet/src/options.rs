@@ -57,7 +57,7 @@ pub struct Options {
     pub psi_key: Option<String>,
     /// Default 5.
     pub psi_max_pages: u32,
-    /// Image size probes. Needs the `media` feature. Default false.
+    /// Image size probes. Planned, not built yet: true is an error. Default false.
     pub media: bool,
     /// Default 200.
     pub media_max_requests: u32,
@@ -180,8 +180,8 @@ impl Options {
         if self.browser && !cfg!(feature = "browser") {
             return bad("browser", "needs sitevet built with the `browser` feature".into());
         }
-        if self.media && !cfg!(feature = "media") {
-            return bad("media", "needs sitevet built with the `media` feature".into());
+        if self.media {
+            return bad("media", "image size probes are planned and not built yet".into());
         }
         for (field, on) in [("render_crawl", self.render_crawl), ("screenshots", self.screenshots)] {
             if on && !self.browser {
@@ -293,6 +293,15 @@ mod tests {
         let back = toml::to_string(&o).unwrap();
         assert!(!back.contains("psi_key") && back.contains("max_pages = 7"));
         assert!(!format!("{o:?}").contains("\"k\""));
+    }
+
+    /// The probes are not built, so asking for them says so, whatever the build (issue #27).
+    #[test]
+    fn media_says_it_is_planned() {
+        let mut o = Options::default();
+        o.media = true;
+        let err = o.validate().unwrap_err().to_string();
+        assert_eq!(err, "invalid option `media`: image size probes are planned and not built yet");
     }
 
     #[test]

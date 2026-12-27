@@ -2,7 +2,7 @@
 
 Status: signed off 2026-11-10
 
-> Changes: 2026-11-10, after sign-off, from stage 4 decisions. FR-DIST-01: the CLI installs as `cargo install sitevet-cli` (workspace split, library crate stays `sitevet`). FR-API-06: names the `spawn` entry point for non-tokio apps. FR-TEXT-05: readability formulas are English only in v1, other languages use the neutral fallback. 2026-11-23, for 0.7.0: FR-CLI-08 and FR-CLI-09 add an optional update check and `sitevet update`, and NFR-03 now allows one request a day to the GitHub releases API for it.
+> Changes: 2026-11-10, after sign-off, from stage 4 decisions. FR-DIST-01: the CLI installs as `cargo install sitevet-cli` (workspace split, library crate stays `sitevet`). FR-API-06: names the `spawn` entry point for non-tokio apps. FR-TEXT-05: readability formulas are English only in v1, other languages use the neutral fallback. 2026-11-23, for 0.7.0: FR-CLI-08 and FR-CLI-09 add an optional update check and `sitevet update`, and NFR-03 now allows one request a day to the GitHub releases API for it. 2026-12-26, from issues #18 to #26: FR-RULE-01 lists where rules now differ from the TS package, and FR-SITE-01 and FR-SITE-02 compare only indexable pages.
 
 Requirements say what the product must do, not how. Tech choices are in Stage 4. Each traces to the product (Stage 1) and the journeys or core loop (Stage 2).
 
@@ -53,6 +53,12 @@ Requirements say what the product must do, not how. Tech choices are in Stage 4.
 ### Rule catalog (parity with the TS package)
 
 - **FR-RULE-01 [Must]** All 94 rules in appendix A must be ported with the same rule IDs and severities as the TS package (and the same category for each), and the same conditions for each status.
+  Exceptions, each from a false alarm on a real site:
+  - `core-seo/robots-meta-indexable` is dropped, since `crawlability/page-indexable` reads the same tag. `page-indexable` fails only on the start page and is info elsewhere.
+  - `structured-data/org-or-website` warns only on the start page and is info elsewhere.
+  - `links/broken-external` is info for 401, 403, 429 and 999. `links/external-rel` only counts links that open a new tab.
+  - `performance/render-blocking-scripts` skips `nomodule` scripts. `performance/inline-script-size` skips data blocks such as JSON-LD.
+  - `images/img-dimensions` skips images with an inline `position: absolute` or `fixed`.
   _Acceptance:_ each rule has a fixture test in which it passes on a good fixture and fails on a bad one. The TS package's fixtures (`test/fixtures/*.html`) are ported and every expected result matches.
 - **FR-RULE-02 [Must]** Every finding must carry rule ID, category, title, status (pass, fail, warn, info), severity (error, warning, info), message, and optional details, evidence (the offending markup, header or value) and fix text.
   _Acceptance:_ the JSON schema test validates every finding from the fixture suite.
@@ -121,9 +127,9 @@ Requirements say what the product must do, not how. Tech choices are in Stage 4.
 
 ### Site-wide intelligence (phase 4)
 
-- **FR-SITE-01 [Must]** Duplicate titles, meta descriptions and H1s across the crawl, each grouped with the URLs that share it.
+- **FR-SITE-01 [Must]** Duplicate titles, meta descriptions and H1s across the crawl, each grouped with the URLs that share it. Only indexable pages count (no noindex, no canonical to another URL). For titles and descriptions, URLs that differ only by a `page` parameter count as one page.
   _Acceptance:_ a fixture site with 3 pages sharing one title reports one group of 3.
-- **FR-SITE-02 [Must]** Near-duplicate content detection across pages through a shingle hash, with a similarity percent per pair above a threshold.
+- **FR-SITE-02 [Must]** Near-duplicate content detection across pages through a shingle hash, with a similarity percent per pair above a threshold. Only indexable pages are compared.
   _Acceptance:_ two fixture pages differing by one paragraph are flagged. Two unrelated pages are not.
 - **FR-SITE-03 [Must]** Orphan pages: in the sitemap but not linked from any crawled page.
   _Acceptance:_ the sitemap-only fixture page is reported as orphaned.

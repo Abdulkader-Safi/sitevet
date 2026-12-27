@@ -1,6 +1,6 @@
 # sitevet
 
-A website audit engine in Rust. Point it at a URL and it crawls the site, checks every page against 105 rules for SEO, security, accessibility and performance. You get back a scored report as HTML, Markdown or JSON.
+A website audit engine in Rust. Point it at a URL and it crawls the site, checks every page against 104 rules for SEO, security, accessibility and performance. You get back a scored report as HTML, Markdown or JSON.
 
 It ships two ways from one codebase:
 
@@ -49,7 +49,7 @@ The library and the `sitevet` command:
 - A shared link checker that requests each URL once per audit.
 - Private-network blocking when the start URL is public.
 - Three entry points: `audit()`, `audit_stream()` with typed progress events, and `spawn()` for apps that don't run tokio.
-- The 94 rules ported from the TypeScript package, with the same IDs, severities and scoring.
+- 93 of the 94 rules from the TypeScript package, with the same IDs, severities and scoring. The other one, `core-seo/robots-meta-indexable`, repeated `crawlability/page-indexable` and is gone. A few rules judge less harshly than the originals, to avoid false alarms.
 - Rendered checks with `--browser` (your installed Chrome or Chromium): an axe-core accessibility pass and Core Web Vitals per page. Without Chrome, a PageSpeed Insights key (`SITEVET_PSI_KEY`) fills the same checks for the first 5 pages. With neither, those 7 rules are listed as skipped and don't touch the score.
 - `--render-crawl` to find links that only exist after JavaScript runs.
 - Per-page measurements (title and description lengths, link and heading tables, Open Graph and Twitter tags, directives, dates) that never touch the score.
@@ -57,7 +57,7 @@ The library and the `sitevet` command:
 - Answer engine measurements per page: a definition or short answer near the top, question headings and how many get a direct answer, answer formats (lists, steps, tables, definitions, FAQ blocks), words per H2 section, internal links in the main content, AI crawler access from robots.txt, `llms.txt`, how much content is there without JavaScript, and a page-type hint. They never touch the score.
 - A structured data tree read from JSON-LD, microdata and RDFa alike, with the key properties each item lacks, plus FAQPage and HowTo checks.
 - Trust signals: the author byline (name, page link, bio) and the publish and updated dates as values, which of Article, BlogPosting, Organization, author, datePublished and dateModified the schema has, and the share of outbound citations to government, education, standards and reference sites. Rules check for a refund or returns page, a phone number and address, an ads or affiliate disclosure where the page has affiliate links or ads, and an editorial policy. On pages with LocalBusiness schema: whether it has an address, geo coordinates, opening hours and a phone, whether the page text shows the same name, street and phone (NAP), and a Google Business Profile link.
-- Site-wide checks after the crawl: duplicate titles, descriptions and H1s, near-duplicate pages (a SimHash of the main content), orphan pages, click depth, internal links that hit a redirect, and the sitemap compared with the crawl in both directions. They count in the category scores and lower the overall score by the share of pages they touch. A site-wide section in the HTML and Markdown reports shows them with the link graph.
+- Site-wide checks after the crawl: duplicate titles, descriptions and H1s, near-duplicate pages (a SimHash of the main content; the duplicate checks leave out pages whose canonical points elsewhere), orphan pages, click depth, internal links that hit a redirect, and the sitemap compared with the crawl in both directions. Site checks count in the category scores and lower the overall score by the share of pages they touch. A site-wide section in the HTML and Markdown reports shows them with the link graph.
 - Performance depth. With `--browser`: total load time, DNS, TCP, response time, the three DOM milestones and first contentful paint, layout shift count and the largest single shift, every request slower than `slow_resource_ms` (300 ms by default), and INP, shown as "not measurable without interaction" because an audit never clicks. Without a browser, rules check `font-display` on web fonts in the HTML, HTTP/2 or HTTP/3, preconnect or dns-prefetch for third-party origins, and the count and size of third-party scripts.
 - Tech stack detection: 7 analytics tools, 7 ad pixels, 8 CMSs, 8 frameworks and libraries and 6 CDNs, from script URLs, markup, response headers, cookies and meta tags. Each page gets a vendor table, and the site-wide section counts the pages each vendor is on. The signatures live in [`data/fingerprints.toml`](./crates/sitevet/data/fingerprints.toml), so adding a vendor is one entry. On `main`, not released yet.
 - Your own rules through the `Rule` trait. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) and `examples/custom-rule.rs`.
@@ -74,7 +74,7 @@ sitevet is a Rust rebuild of an earlier TypeScript audit package by the same aut
 
 ## What v1 checks
 
-The 94 rules from the TypeScript package, covering core SEO, content, links, images, structured data, security headers, crawlability, URL structure, social tags, hreflang, legal pages, analytics, E-E-A-T signals and performance. With a local Chrome install (or a PageSpeed Insights key), it adds a full axe-core accessibility pass and Core Web Vitals.
+The rules from the TypeScript package, covering core SEO, content, links, images, structured data, security headers, crawlability, URL structure, social tags, hreflang, legal pages, analytics, E-E-A-T signals and performance. With a local Chrome install (or a PageSpeed Insights key), it adds a full axe-core accessibility pass and Core Web Vitals.
 
 On top of that, v1 plans to ship:
 
