@@ -1,6 +1,8 @@
 //! images rules, ported from the TS package's `src/rules/images.ts`.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+use regex::Regex;
 
 use super::kit::{all, re};
 use crate::{Image, Rule, RuleResult as R};
@@ -41,7 +43,11 @@ dom_rule!(
 /// Inline `position: absolute` or `fixed`: out of the page flow, so its size moves nothing else.
 // ponytail: inline styles only. Positions set in a stylesheet need the browser to resolve them.
 fn out_of_flow(style: &str) -> bool {
-    re(r"(?i)(^|;)\s*position\s*:\s*(absolute|fixed)\b").is_match(style)
+    // Compiled once: this runs for every image, and a page can hold hundreds of thousands.
+    #[allow(clippy::expect_used)] // literal pattern, covered by tests
+    static POSITION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)(^|;)\s*position\s*:\s*(absolute|fixed)\b").expect("valid regex"));
+    POSITION.is_match(style)
 }
 
 dom_rule!(

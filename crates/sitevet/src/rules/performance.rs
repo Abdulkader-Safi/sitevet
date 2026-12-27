@@ -233,11 +233,27 @@ dom_rule!(
 /// True when the browser runs a script with this `type`. JSON-LD, import maps and templates are data.
 fn is_javascript(kind: Option<&str>) -> bool {
     let kind = kind.unwrap_or("").trim().to_lowercase();
-    // The JavaScript MIME types of the WHATWG MIME Sniffing standard.
-    kind.is_empty()
-        || kind == "module"
-        || re(r"^(application/(x-)?(java|ecma)script|text/((x-)?(java|ecma)script|javascript1\.[0-5]|jscript|livescript))$")
-            .is_match(&kind)
+    // Then the JavaScript MIME types of the WHATWG MIME Sniffing standard.
+    matches!(
+        kind.as_str(),
+        "" | "module"
+            | "application/ecmascript"
+            | "application/javascript"
+            | "application/x-ecmascript"
+            | "application/x-javascript"
+            | "text/ecmascript"
+            | "text/javascript"
+            | "text/javascript1.0"
+            | "text/javascript1.1"
+            | "text/javascript1.2"
+            | "text/javascript1.3"
+            | "text/javascript1.4"
+            | "text/javascript1.5"
+            | "text/jscript"
+            | "text/livescript"
+            | "text/x-ecmascript"
+            | "text/x-javascript"
+    )
 }
 
 dom_rule!(
