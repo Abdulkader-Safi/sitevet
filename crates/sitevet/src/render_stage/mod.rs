@@ -77,19 +77,23 @@ impl Provider {
 }
 
 /// Collects finished renders, sending a `PageRendered` for each. `done` carries the count
-/// across calls (the browser renders again after a restart).
+/// across calls (the browser renders again after a restart). With `hold_failed`, failed pages
+/// are neither counted nor sent, because the caller tries them again.
 async fn collect_reporting(
     jobs: impl futures::Stream<Item = (String, RenderedData)>,
     done: &mut u32,
     total: u32,
     events: &Events,
+    hold_failed: bool,
 ) -> Vec<(String, RenderedData)> {
     use futures::StreamExt;
     let mut jobs = std::pin::pin!(jobs);
     let mut out = Vec::new();
     while let Some((url, data)) = jobs.next().await {
-        *done += 1;
-        events.send(AuditEvent::PageRendered { url: url.clone(), ok: data.ok, index: *done, pages: total }).await;
+        if data.ok || !hold_failed {
+            *done += 1;
+            events.send(AuditEvent::PageRendered { url: url.clone(), ok: data.ok, index: *done, pages: total }).await;
+        }
         out.push((url, data));
     }
     out

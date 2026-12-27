@@ -38,7 +38,8 @@ impl Psi {
         let jobs: Vec<_> = urls.iter().take(self.max_pages).map(|url| self.analyze(url.clone())).collect();
         let total = jobs.len() as u32;
         let stream = futures::stream::iter(jobs).buffer_unordered(IN_FLIGHT);
-        let pages = collect_reporting(stream, &mut 0, total, events).await.into_iter().collect::<HashMap<_, _>>();
+        let pages =
+            collect_reporting(stream, &mut 0, total, events, false).await.into_iter().collect::<HashMap<_, _>>();
         Rendered { pages, failed: None }
     }
 

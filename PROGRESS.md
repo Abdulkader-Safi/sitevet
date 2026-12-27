@@ -21,7 +21,18 @@ Build log for sitevet, kept per section 13 of `docs/spec/06-build-spec.md`.
 | HTML report redesign (option C) | Merged in PR #14, released in 0.6.0 on 2026-11-23. Fix for the page link scrolling the whole report merged in PR #15, released in 0.6.1. Page detail built from inline JSON (about 70 times fewer elements) and a clearer empty category filter merged in PR #16, released in 0.6.2 |
 | Update check and `sitevet update` (FR-CLI-08, FR-CLI-09) | Merged in PR #17, released in 0.7.0 on 2026-11-23 |
 | Rule fixes from issues #18 to #27 | Merged in PR #28, released in 0.8.0 on 2026-12-27 |
+| Fixes for issues #29 and #30 | On the branch `fix/issues-29-30` |
 | M12 to M14     | Not started                              |
+
+## Fixes for issues #29 and #30
+
+### Decisions made
+
+- #29: pages that fail to render are tried once more after the rest, one tab at a time. `PageRendered` is sent once per page, after its last try. PageSpeed Insights keeps its own retry on 429 only.
+- #29: if the second try fails too, `accessibility/axe` warns with the reason. The six performance rules give unscored info with the reason as evidence, so it still shows when accessibility is left out.
+- #29: a tab is now closed after a failed or timed-out render. Before, it stayed open and kept loading next to the pages after it.
+- #30: a Google Maps link counts as an address when its text has a digit. A Maps link with a review count in its text ("120 reviews") passes too.
+- Stage 05 of the spec describes the second try. Stage 06 still needs regenerating.
 
 ## Rule fixes from issues #18 to #27
 

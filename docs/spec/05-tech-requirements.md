@@ -327,7 +327,7 @@ sitevet has two visible surfaces: CLI terminal output and the HTML report.
 
 - Crawl: triggered by any entry point. Breadth-first queue, `concurrency` permits per host, delay per host. Emits `PageFetched` per page and `CrawlComplete` with totals. Retries: one retry on connection reset or 502/503/504 with a 1 s wait, none on 4xx. Failure on the start URL is an error, elsewhere a page result.
 - Link checking: HEAD first, GET on 405 or 501, at most `concurrency` per host, 10 redirects max, results cached per URL for the audit. External links share a global cap of 20 in flight.
-- Rendered stage: one browser per audit, one tab per page, up to 2 tabs at once (pages are heavy). Per-page timeout of 30 s. A crashed tab becomes a page finding, a crashed browser is restarted once, then the stage is marked failed and its rules are skipped with that reason. Emits `PageRendered` per page, then `RenderComplete`.
+- Rendered stage: one browser per audit, one tab per page, up to 2 tabs at once (pages are heavy). Per-page timeout of 30 s. A page that fails to render is tried once more after the rest, one tab at a time, and becomes one page finding with the reason if it fails again. A crashed browser is restarted once, then the stage is marked failed and its rules are skipped with that reason. Emits `PageRendered` per page, then `RenderComplete`.
 - PSI: 4 requests in flight, 60 s timeout each, retry once after `Retry-After` on 429, then a skipped-with-reason result.
 - Media probes: ranged GET, 8 in flight, stop at `media_max_requests`.
 - Site-wide analysis: runs once after all pages finish. CPU-bound, so it runs in `spawn_blocking`.

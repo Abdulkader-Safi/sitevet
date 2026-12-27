@@ -11,6 +11,7 @@ use chromiumoxide::cdp::browser_protocol::fetch::{
     ContinueRequestParams, EnableParams as FetchEnableParams, EventRequestPaused, FailRequestParams,
 };
 use chromiumoxide::cdp::browser_protocol::network::ErrorReason;
+use chromiumoxide::cdp::browser_protocol::target::CloseTargetParams;
 use chromiumoxide::cdp::js_protocol::runtime::EvaluateParams;
 use chromiumoxide::page::Page;
 use futures::StreamExt;
@@ -25,6 +26,7 @@ use crate::{Error, Options, Result};
 const AXE: &str = include_str!("../../assets/axe.min.js");
 const TABS: usize = 2;
 const PAGE_TIMEOUT: Duration = Duration::from_secs(30);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Waits for the largest contentful paint, then 1 s more for layout shifts, 5 s at most.
 /// Observers with `buffered: true` also see entries from before they were created. INP stays
@@ -157,6 +159,9 @@ impl Renderer {
         let mut count = 0;
         let mut failed = None;
         let mut queue: Vec<&String> = urls.iter().collect();
+        // Failed pages get one more try after the rest, one tab at a time: a render can fail
+        // because the machine was busy.
+        let mut retrying = false;
         while !queue.is_empty() {
             let Some(running) = &self.running else { break };
             let (browser, ua, guard) = (&running.browser, self.user_agent.as_str(), self.block_private);
@@ -164,16 +169,33 @@ impl Renderer {
             let slow = self.slow_ms;
             let jobs: Vec<_> = queue.iter().map(|url| render_owned(browser, (*url).clone(), ua, guard, slow)).collect();
             let batch = collect_reporting(
-                futures::stream::iter(jobs).buffer_unordered(TABS),
+                futures::stream::iter(jobs).buffer_unordered(if retrying { 1 } else { TABS }),
                 &mut count,
                 urls.len() as u32,
                 events,
+                !retrying,
             )
             .await;
             let alive = running.browser.version().await.is_ok();
-            if alive {
+            if alive && retrying {
                 pages.extend(batch);
                 break;
+            }
+            if alive {
+                for (url, data) in &batch {
+                    if let Some(reason) = &data.error {
+                        tracing::warn!(
+                            url = url.split('?').next(),
+                            reason,
+                            "a page failed to render, trying it once more"
+                        );
+                    }
+                }
+                let (done, again): (Vec<_>, Vec<_>) = batch.into_iter().partition(|(_, d)| d.ok);
+                queue.retain(|u| again.iter().any(|(a, _)| a == *u));
+                pages.extend(done);
+                retrying = true;
+                continue;
             }
             // Chrome died. Keep the pages that rendered, restart once for the rest.
             let done: Vec<(String, RenderedData)> = batch.into_iter().filter(|(_, d)| d.ok).collect();
@@ -198,14 +220,14 @@ impl Renderer {
 
     pub(crate) async fn rendered_html(&self, url: &str) -> Option<String> {
         let running = self.running.as_ref()?;
+        let page = new_tab(&running.browser).await.ok()?;
         let html = async {
-            let (page, guard) = open(&running.browser, url, &self.user_agent, self.block_private).await.ok()?;
-            let v = eval(&page, "document.documentElement.outerHTML").await.ok();
-            let _ = page.close().await;
-            drop(guard);
-            v?.as_str().map(str::to_string)
+            let _guard = load(&page, url, &self.user_agent, self.block_private).await.ok()?;
+            eval(&page, "document.documentElement.outerHTML").await.ok()?.as_str().map(str::to_string)
         };
-        tokio::time::timeout(PAGE_TIMEOUT, html).await.ok().flatten()
+        let html = tokio::time::timeout(PAGE_TIMEOUT, html).await.ok().flatten();
+        close_tab(&running.browser, &page).await;
+        html
     }
 
     pub(crate) async fn close(mut self) {
@@ -227,19 +249,30 @@ impl Drop for GuardTask {
     }
 }
 
-async fn open(
-    browser: &Browser,
-    url: &str,
-    user_agent: &str,
-    block_private: bool,
-) -> chromiumoxide::Result<(Page, GuardTask)> {
-    // Open blank, bring to front, then navigate: a background tab records no layout shifts (M0).
-    let page = browser.new_page("about:blank").await?;
+const TIMED_OUT: &str = "the page did not finish rendering in 30 s";
+
+async fn new_tab(browser: &Browser) -> std::result::Result<Page, String> {
+    match tokio::time::timeout(PAGE_TIMEOUT, browser.new_page("about:blank")).await {
+        Ok(page) => page.map_err(|e| e.to_string()),
+        Err(_) => Err("Chrome did not open a tab in 30 s".into()),
+    }
+}
+
+/// Closes a tab through the browser, which works when the page itself hangs. Also after a failed
+/// or timed-out render, or the tab would keep loading next to the pages after it.
+async fn close_tab(browser: &Browser, page: &Page) {
+    let close = browser.execute(CloseTargetParams::new(page.target_id().clone()));
+    let _ = tokio::time::timeout(CLOSE_TIMEOUT, close).await;
+}
+
+/// Loads `url` in a blank tab. Keep the guard for as long as the page is used.
+async fn load(page: &Page, url: &str, user_agent: &str, block_private: bool) -> chromiumoxide::Result<GuardTask> {
+    // Bring to front, then navigate: a background tab records no layout shifts (M0).
     let _ = page.bring_to_front().await;
     let _ = page.set_user_agent(user_agent).await;
-    let guard = if block_private { GuardTask(Some(guard_requests(&page).await?)) } else { GuardTask(None) };
+    let guard = if block_private { GuardTask(Some(guard_requests(page).await?)) } else { GuardTask(None) };
     page.goto(url).await?;
-    Ok((page, guard))
+    Ok(guard)
 }
 
 /// Holds every request the tab makes (navigations, redirects, scripts, images) until its host
@@ -291,22 +324,18 @@ async fn render_page(
     block_private: bool,
     slow_ms: u64,
 ) -> RenderedData {
-    let work = async {
-        let (page, guard) = open(browser, url, user_agent, block_private).await.map_err(|e| e.to_string())?;
-        let result = measure(&page, slow_ms).await;
-        let _ = page.close().await;
-        drop(guard);
-        result
+    let failed = |error: String| RenderedData { ok: false, error: Some(error), ..Default::default() };
+    let page = match new_tab(browser).await {
+        Ok(p) => p,
+        Err(e) => return failed(e),
     };
-    match tokio::time::timeout(PAGE_TIMEOUT, work).await {
-        Ok(Ok(data)) => data,
-        Ok(Err(e)) => RenderedData { ok: false, error: Some(e), ..Default::default() },
-        Err(_) => RenderedData {
-            ok: false,
-            error: Some("the page did not finish rendering in 30 s".into()),
-            ..Default::default()
-        },
-    }
+    let work = async {
+        let _guard = load(&page, url, user_agent, block_private).await.map_err(|e| e.to_string())?;
+        measure(&page, slow_ms).await
+    };
+    let result = tokio::time::timeout(PAGE_TIMEOUT, work).await.unwrap_or_else(|_| Err(TIMED_OUT.into()));
+    close_tab(browser, &page).await;
+    result.unwrap_or_else(failed)
 }
 
 async fn measure(page: &Page, slow_ms: u64) -> std::result::Result<RenderedData, String> {
@@ -479,6 +508,78 @@ mod tests {
             }
         });
         (port, hits)
+    }
+
+    /// Serves a small page, but drops the first `drops` requests for `/flaky` without an answer.
+    fn flaky_server(drops: usize) -> (String, Arc<AtomicUsize>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", l.local_addr().unwrap());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let h = hits.clone();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let h = h.clone();
+                std::thread::spawn(move || {
+                    let mut buf = [0; 4096];
+                    let n = c.read(&mut buf).unwrap_or(0);
+                    if buf[..n].starts_with(b"GET /flaky ") && h.fetch_add(1, Ordering::SeqCst) < drops {
+                        return;
+                    }
+                    let body = "<title>x</title><h1>Hello</h1>";
+                    let _ = write!(
+                        c,
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                });
+            }
+        });
+        (origin, hits)
+    }
+
+    /// Issue #29: a page that fails once renders on the second try. One that keeps failing is
+    /// tried twice and keeps its reason. Each page is reported once.
+    #[tokio::test]
+    async fn failed_pages_are_rendered_once_more() {
+        if std::env::var("SITEVET_TEST_CHROME").as_deref() != Ok("1") {
+            return;
+        }
+        let mut options = crate::Options::default();
+        options.browser = true;
+        for (drops, ok) in [(1, true), (usize::MAX, false)] {
+            let (origin, hits) = flaky_server(drops);
+            let urls = [format!("{origin}/flaky"), format!("{origin}/a"), format!("{origin}/b")];
+            let (tx, rx) = async_channel::bounded(16);
+            let mut r = Renderer::launch(&options, false).await.unwrap();
+            let out = r.render(&urls, &Events(Some(tx))).await;
+            // Chrome starts with one blank tab. A closed tab leaves the list a moment later.
+            let browser = &r.running.as_ref().unwrap().browser;
+            let mut tabs = usize::MAX;
+            for _ in 0..50 {
+                tabs = browser.pages().await.unwrap().len();
+                if tabs <= 1 {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+            r.close().await;
+            // At least: Chrome sometimes sends a dropped request again by itself.
+            assert!(hits.load(Ordering::SeqCst) >= 2);
+            assert!(out.failed.is_none());
+            assert_eq!(out.pages.len(), 3);
+            let flaky = &out.pages[&urls[0]];
+            assert_eq!(flaky.ok, ok, "{:?}", flaky.error);
+            assert_eq!(flaky.error.as_deref(), (!ok).then_some("net::ERR_EMPTY_RESPONSE"));
+            let mut seen = Vec::new();
+            while let Ok(e) = rx.try_recv() {
+                if let crate::AuditEvent::PageRendered { ok, index, pages, .. } = e {
+                    seen.push((ok, index, pages));
+                }
+            }
+            assert_eq!(seen, [(true, 1, 3), (true, 2, 3), (ok, 3, 3)]);
+            assert!(tabs <= 1, "{tabs} tabs left open");
+        }
     }
 
     /// A page Chrome loads from a public-looking start must not reach private addresses.
