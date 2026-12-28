@@ -51,7 +51,7 @@ No checks ran.
 {%- if let Some(site) = v.site %}
 ## Site-wide
 {% if site.issues.is_empty() %}
-All {{ site.passed }} site-wide checks passed.
+{% if site.passed == 0 %}No site-wide issues.{% else if site.passed == 1 %}The site-wide check passed.{% else %}All {{ site.passed }} site-wide checks passed.{% endif %}
 {% else %}
 | Status | Rule | Message | Pages |
 | --- | --- | --- | --- |
@@ -63,6 +63,13 @@ All {{ site.passed }} site-wide checks passed.
 {% endif -%}
 {% endif -%}
 {% for g in site.metric_groups %}
+{%- if !g.values.is_empty() %}
+| Metric | Value | Status | Note |
+| --- | --- | --- | --- |
+{%- for m in g.values %}
+| {{ m.label }} | {{ m.value }} | {% if m.status.is_empty() %}-{% else %}{{ m.status }}{% endif %} | {{ m.note }} |
+{%- endfor %}
+{% endif -%}
 {%- for t in g.tables %}
 **{{ t.label }}**{% if !t.caption.is_empty() %} ({{ t.caption }}){% endif %}
 {% if t.rows.is_empty() %}

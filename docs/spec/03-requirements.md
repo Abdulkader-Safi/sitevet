@@ -2,7 +2,7 @@
 
 Status: signed off 2026-11-10
 
-> Changes: 2026-11-10, after sign-off, from stage 4 decisions. FR-DIST-01: the CLI installs as `cargo install sitevet-cli` (workspace split, library crate stays `sitevet`). FR-API-06: names the `spawn` entry point for non-tokio apps. FR-TEXT-05: readability formulas are English only in v1, other languages use the neutral fallback. 2026-11-23, for 0.7.0: FR-CLI-08 and FR-CLI-09 add an optional update check and `sitevet update`, and NFR-03 now allows one request a day to the GitHub releases API for it. 2026-12-26, from issues #18 to #26: FR-RULE-01 lists where rules now differ from the TS package, and FR-SITE-01 and FR-SITE-02 compare only indexable pages.
+> Changes: 2026-11-10, after sign-off, from stage 4 decisions. FR-DIST-01: the CLI installs as `cargo install sitevet-cli` (workspace split, library crate stays `sitevet`). FR-API-06: names the `spawn` entry point for non-tokio apps. FR-TEXT-05: readability formulas are English only in v1, other languages use the neutral fallback. 2026-11-23, for 0.7.0: FR-CLI-08 and FR-CLI-09 add an optional update check and `sitevet update`, and NFR-03 now allows one request a day to the GitHub releases API for it. 2026-12-26, from issues #18 to #26: FR-RULE-01 lists where rules now differ from the TS package, and FR-SITE-01 and FR-SITE-02 compare only indexable pages. 2026-12-28: FR-AGENT-01 to FR-AGENT-05 add the agentic browsing category, and NFR-03 allows fetching an ARD file the site advertises on another host.
 
 Requirements say what the product must do, not how. Tech choices are in Stage 4. Each traces to the product (Stage 1) and the journeys or core loop (Stage 2).
 
@@ -195,6 +195,21 @@ Requirements say what the product must do, not how. Tech choices are in Stage 4.
 - **FR-MOBILE-04 [Must]** Screenshots, full page and above the fold, at desktop and mobile widths, saved as files next to the report. Off by default (`screenshots` option). The HTML report embeds above-the-fold thumbnails as base64 and links the full-page files.
   _Acceptance:_ with the option on, PNG files exist, the HTML report shows the thumbnails offline, and the full-page links open the files.
 
+### Agentic browsing (added 2026-12-28)
+
+Category `agentic-browsing`, after Lighthouse 13.9's category of the same name. A check that does not apply gives no finding, so a site that has none of this loses no points. Broken warns. Advice is info and never scored.
+
+- **FR-AGENT-01 [Must]** Once per site, `agentic-browsing/llms-txt` checks that `/llms.txt` has a `#` heading, a Markdown link and at least 50 characters. A 4xx answer or a web page means the site has no such file. Other errors are "not measured".
+  _Acceptance:_ a fixture `llms.txt` holding only `hello` warns and takes 6 points off, on a site of 1 page or 6. A site without the file, or one that answers every path with its home page, loses nothing.
+- **FR-AGENT-02 [Must]** Once per site, `agentic-browsing/ard-manifest` finds the Agentic Resource Discovery file (robots.txt `Agentmap:`, then `rel="ai-catalog"` or `rel="ard"` in the start page's `Link` header or `<link>` tags, then `/.well-known/ai-catalog.json` and `/.well-known/ard.json`) and validates it against ARD v0.91. A file the site points at and that does not load is broken.
+  _Acceptance:_ `{}` at a well-known path warns. A valid file found through robots.txt, the `Link` header or a `<link>` tag on another host passes. A link to a missing file warns.
+- **FR-AGENT-03 [Must]** A site-wide checklist with one line each for `llms.txt`, the ARD file, WebMCP tools, accessibility for agents (33 axe rules) and layout shift (0.1 or less), and the share passed, such as "2 of 3". It is a measurement: the axe and CLS rules already score those two lines.
+  _Acceptance:_ a site with nothing to check shows every line as "does not apply" or "not measured", has no score in the category, and keeps 100. The checklist never changes the score.
+- **FR-AGENT-04 [Must]** Per page and without a browser, `agentic-browsing/webmcp-forms` warns about a form with only one of `toolname` and `tooldescription`, and about a form tool with a required field that has no name. A table lists every form and whether agents can use it.
+  _Acceptance:_ a form with a `toolname` and no `tooldescription` warns. A form with neither attribute gives no finding.
+- **FR-AGENT-05 [Must]** With the browser option on, list the WebMCP tools each page registers from forms and scripts, and mark more than 40 as too many. With a Chrome that has no WebMCP, the checklist says script tools were not looked for.
+  _Acceptance:_ a fixture page with one form tool and one tool from `registerTool` lists both, with their inputs.
+
 ### Scoring
 
 - **FR-SCORE-01 [Must]** A health score from 0 to 100 per page, per category and overall, weighted by severity, using the same formula as the TS package so the same findings give the same score.
@@ -323,7 +338,7 @@ No accounts. sitevet audits public URLs only in v1. No basic auth, no custom hea
 
 - NFR-01 Performance: a 100-page static audit (no browser) of a typical site finishes in under 60 s on a 16 GB M1 over a 100 Mbit connection, with the site's response time as the main cost. Rule and collector CPU time is under 50 ms per page on average.
 - NFR-02 Memory: a 1,000-page static audit stays under 500 MB resident memory.
-- NFR-03 Privacy: no telemetry, no network requests except to the audited site, the external links it checks, PSI when a key is set, and the update check (FR-CLI-08, FR-CLI-09): at most one request a day to the GitHub releases API, sending only the sitevet version in the user agent. History stays on the local disk.
+- NFR-03 Privacy: no telemetry, no network requests except to the audited site, the external links it checks, an ARD file the site points to (FR-AGENT-02), PSI when a key is set, and the update check (FR-CLI-08, FR-CLI-09): at most one request a day to the GitHub releases API, sending only the sitevet version in the user agent. History stays on the local disk.
 - NFR-04 Politeness: at most `concurrency` requests in flight per host (default 5), and an optional per-host delay. The default user agent names sitevet and links to the repo.
 - NFR-05 Scale: up to 10,000 pages per audit, HTML pages up to 10 MB each (larger pages are truncated and flagged), report tables capped.
 - NFR-06 Platforms: library builds on stable Rust for all three desktop OSes (MSRV set in stage 4). CLI binaries for the five targets in FR-DIST-02.

@@ -2,6 +2,8 @@
 //! crawl over a small summary of each page. Each finding lists the pages it affects, so the
 //! overall score can scale its penalty by the share of the site it touches.
 
+mod agentic;
+
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use url::Url;
@@ -32,6 +34,7 @@ pub(crate) struct SitePage {
     indexable: bool,
     /// (vendor, category) found by the fingerprints.
     tech: Vec<(String, String)>,
+    agent: agentic::PageFacts,
 }
 
 fn norm(u: &str) -> String {
@@ -71,6 +74,7 @@ impl SitePage {
             simhash: p.simhash,
             indexable: !noindex && !canonical_elsewhere,
             tech: p.tech.iter().map(|t| (t.name.clone(), t.category.clone())).collect(),
+            agent: Default::default(),
         }
     }
 }
@@ -80,6 +84,7 @@ pub(crate) struct Input<'a> {
     pub(crate) redirects: &'a [(String, String)],
     pub(crate) blocked: &'a [BlockedUrl],
     pub(crate) site: &'a SiteData,
+    pub(crate) ard: &'a crate::crawl::Ard,
     pub(crate) start: &'a str,
     pub(crate) click_depth_warn: u32,
     /// Categories to keep, from `only` and `skip`.
@@ -177,8 +182,8 @@ const SITEMAP_MISSING: Check = Check {
     fix: "Add every indexable page to the sitemap.",
 };
 
-fn metric(m: MetricInput) -> Metric {
-    Metric { id: m.id, category: "site".into(), label: m.label, status: m.status, note: m.note, body: m.body }
+fn metric(category: &str, m: MetricInput) -> Metric {
+    Metric { id: m.id, category: category.into(), label: m.label, status: m.status, note: m.note, body: m.body }
 }
 
 fn table(id: &str, label: &str, columns: &[&str], rows: Vec<Vec<MetricCell>>) -> MetricInput {
@@ -593,17 +598,22 @@ pub(crate) fn analyze(input: &Input) -> SiteResult {
     }
 
     findings.retain(|f| (input.wanted)(&f.finding.category));
-    let metrics = if (input.wanted)("site") {
+    let mut metrics: Vec<Metric> = if (input.wanted)("site") {
         metrics
             .into_iter()
             .map(|m| {
                 let empty = matches!(&m.body, crate::MetricBody::Table { total: 0, .. });
-                metric(if empty { m.with_status(ValueStatus::Ok) } else { m })
+                metric("site", if empty { m.with_status(ValueStatus::Ok) } else { m })
             })
             .collect()
     } else {
         Vec::new()
     };
+    if (input.wanted)("agentic-browsing") {
+        let (found, checklist) = agentic::analyze(input);
+        findings.extend(found);
+        metrics.extend(checklist.into_iter().map(|m| metric("agentic-browsing", m)));
+    }
     SiteResult { findings, metrics }
 }
 

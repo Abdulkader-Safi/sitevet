@@ -1,5 +1,6 @@
 //! The crawl: robots.txt and sitemaps once per site, then a breadth-first queue of same-origin pages.
 
+mod ard;
 mod fetch;
 mod links;
 mod llms;
@@ -15,6 +16,7 @@ use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+pub(crate) use ard::{Ard, links as ard_links, load as load_ard};
 use fetch::{Body, HTML_CAP, ROBOTS_CAP, SITEMAP_CAP};
 pub(crate) use fetch::{Fetcher, decode_html};
 pub(crate) use links::LinkChecker;

@@ -5,7 +5,7 @@ expression: text
 sitevet <version>  http://fixture.test
 up to 100 pages, depth 5
 crawling...
-crawled 5 pages, running 485 checks
+crawled 5 pages, running 490 checks
 1/5  http://fixture.test/  75/100  WARN
 2/5  http://fixture.test/about.html  72/100  WARN
 3/5  http://fixture.test/orphan.html  71/100  WARN

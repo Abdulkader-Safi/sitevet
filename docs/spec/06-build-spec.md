@@ -2,7 +2,7 @@
 
 > **This is the hand-off document for Claude Code.** It is self-contained: build from this file alone. It pulls together stages 1 to 5 (product, users, requirements, tech decisions, tech requirements). Where it says "see Stage N", that is optional background.
 
-Status: signed off 2026-11-10. Sources: 01 to 05 as of that date, with the stage 4 stack change of 2026-11-13 (encoding_rs) carried over.
+Status: signed off 2026-11-10. Sources: 01 to 05 as of that date, with the stage 4 stack change of 2026-11-13 (encoding_rs) carried over. Regenerated 2026-12-28 with the changes to 03 and 05 since then: the update check, the rule exceptions, the category list and agentic browsing.
 
 ## 1. What we're building
 
@@ -76,7 +76,7 @@ sitevet is a website audit engine in Rust, shipped as a library crate (`sitevet`
 5. Cancellation is total : one `CancellationToken` per audit, checked before every request and around every await. Cancel or drop returns within 1 second with no open connections and no Chrome process.
 6. Heavy parts are opt-in : `browser`, `history` and `media` code sit behind cargo features that are off by default in the library. The CLI enables `history` and `browser`.
 7. Everything the site sends is hostile : cap every size, catch rule panics, escape all page text in reports, block private addresses when the start URL is public, keep Chrome's sandbox on, never log or store `psi_key`.
-8. No network beyond the audit : no telemetry, no update checks. Only the audited site, the links it checks, and PSI when a key is set.
+8. No network beyond the audit : no telemetry. Only the audited site, the links it checks, an ARD file it points to, PSI when a key is set, and the CLI's update check (at most one request a day to the GitHub releases API).
 9. No company branding : nothing in the repo (code, reports, docs) mentions the author's former company brand. Neutral sitevet styling.
 
 ## 4. Repository structure
@@ -135,7 +135,7 @@ Full tables in stage 5. Conventions: snake_case JSON, RFC 3339 UTC times, intege
 - PageResult : URL, final URL, status, error, depth, redirect chain, timings, size, truncated flag, language info, score, findings, metrics, screenshots.
 - Finding : rule ID, category, title, status, severity, message, details, evidence (2,000 char cap), fix, stable `key` for diffs.
 - Metric : ID, category, label, optional status, note, and a value (with unit) or a table (columns, rows capped at 25, total).
-- SiteResult : site findings (each with affected URLs) and site metrics.
+- SiteResult : site findings (each with affected URLs, or none for a file the whole site shares) and site metrics.
 - PageData (internal) : everything extracted from one page's DOM, plus rendered data when that stage runs.
 - AuditEvent : AuditStart, PageFetched, CrawlComplete, PageRendered, RenderComplete, CheckComplete, PageComplete, AuditComplete (with the report). `Send + Clone + Serialize`.
 - History run : SQLite `runs` table with integer ID, URL, origin, start time, duration, pages, score, versions, options JSON, zstd report blob. `PRAGMA user_version` for migrations.
@@ -153,7 +153,7 @@ Library:
 - `Options::default()`, `Options::from_toml_str()`, `Options::validate()`
 - `render(&AuditReport, Format)`, `render_with(&AuditReport, Format, RenderOptions)`
 - `diff(&AuditReport, &AuditReport) -> ReportDiff`
-- `all_rules()`, `all_collectors()`, `select_rules(&Options)`, `report_schema()`
+- `all_rules()`, `all_collectors()`, `select_rules(&Options)`, `categories()`, `report_schema()`
 - Traits: `Rule`, `SiteRule`, `Collector`, `SiteCollector`, with `Stage::{Dom, Enriched, Rendered}` and `RuleCx` / `SiteCx`
 - History (feature `history`): `History::open`, `save`, `list`, `load`, `delete`, `prune`, `latest_for`
 - Errors: `InvalidUrl`, `InvalidOptions`, `StartPageUnreachable`, `NotHtml`, `BrowserNotFound`, `BrowserFailed`, `History`, `Cancelled`
@@ -166,6 +166,7 @@ CLI (exit 0 ran and passed, 1 threshold failed, 2 could not run):
 - `sitevet diff <id-a> <id-b> [--format]`
 - `sitevet rules [--category] [--format table|md|json]`
 - `sitevet init [--force]`
+- `sitevet update`
 - `sitevet --version`, `sitevet help`
 
 ## 7. Screens
@@ -308,6 +309,14 @@ A throwaway spike in `spikes/` (deleted or moved into the real crates once prove
   - Matcher over markup, script URLs, cookies, meta tags and headers. Per-vendor tables replace `analytics/tag-present`'s single result in the metrics while keeping the rule.
 - **Exit criteria:** recorded fixtures detect the expected vendors with no false positives across the fixture set.
 
+### Agentic browsing (added 2026-12-28)
+
+- **Builds:** FR-AGENT-01 to FR-AGENT-05
+- **Tasks:**
+  - `llms.txt`, the ARD file and WebMCP forms without a browser, plus the checklist.
+  - WebMCP tools from Chrome.
+- **Exit criteria:** the FR-AGENT boxes in section 9 are ticked, and a site with none of it scores the same as before.
+
 ### M12: media and assets (phase 8)
 
 - **Builds:** FR-MEDIA-01, FR-MEDIA-03, FR-MEDIA-04
@@ -361,10 +370,10 @@ One checkbox per Must requirement, generated from stage 3. POC proves the core i
 - [ ] **FR-CRAWL-08** `/a`, `/a/` and `/a#x` on a fixture site produce one audited page.
 - [ ] **FR-CRAWL-09** A URL linked from 10 pages is requested once.
 - [ ] **FR-CRAWL-11** An unreachable start URL returns an error; one 500 page among 10 produces a report with 10 pages, one marked with its status.
-- [ ] **FR-RULE-01** Each rule has a fixture test in which it passes on a good fixture and fails on a bad one. The TS package's fixtures (`test/fixtures/*.html`) are ported and every expected result matches.
+- [ ] **FR-RULE-01** Each rule has a fixture test in which it passes on a good fixture and fails on a bad one. The TS package's fixtures (`test/fixtures/*.html`) are ported and every expected result matches, apart from the exceptions listed under FR-RULE-01 in stage 3.
 - [ ] **FR-RULE-02** The JSON schema test validates every finding from the fixture suite.
 - [ ] **FR-RULE-03** A fixture with 3 axe violations yields 3 accessibility findings with distinct IDs.
-- [ ] **FR-RULE-04** `only = ["security"]` runs only security rules and collectors, and the report has no other categories.
+- [ ] **FR-RULE-04** `only = ["security"]` runs only security rules and collectors, and the report has no other categories. `only = ["core-sea"]` fails before the crawl and suggests `core-seo`.
 - [ ] **FR-MET-01** Each collector has a fixture test. A test confirms the score is identical with collectors on and off.
 - [ ] **FR-MET-02** A fixture with 300 links gives a link table of at most the cap and a total of 300.
 - [ ] **FR-SCORE-01** The ported TS scoring tests produce identical numbers.
@@ -432,6 +441,11 @@ One checkbox per Must requirement, generated from stage 3. POC proves the core i
 - [ ] **FR-MOBILE-02** `user-scalable=no` is flagged.
 - [ ] **FR-MOBILE-03** A fixture that throws on load reports the error. An SPA fixture reports the missing content share.
 - [ ] **FR-MOBILE-04** With the option on, PNG files exist, the HTML report shows the thumbnails offline, and the full-page links open the files.
+- [ ] **FR-AGENT-01** A fixture `llms.txt` holding only `hello` warns and takes 6 points off, on a site of 1 page or 6. A site without the file, or one that answers every path with its home page, loses nothing.
+- [ ] **FR-AGENT-02** `{}` at a well-known path warns. A valid file found through robots.txt, the `Link` header or a `<link>` tag on another host passes. A link to a missing file warns.
+- [ ] **FR-AGENT-03** A site with nothing to check shows every line as "does not apply" or "not measured", has no score in the category, and keeps 100. The checklist never changes the score.
+- [ ] **FR-AGENT-04** A form with a `toolname` and no `tooldescription` warns. A form with neither attribute gives no finding.
+- [ ] **FR-AGENT-05** A fixture page with one form tool and one tool from `registerTool` lists both, with their inputs.
 - [ ] **FR-HIST-01** Two runs create two rows. A run with `--no-save` creates none.
 - [ ] **FR-HIST-02** Output lists the fixture runs in order.
 - [ ] **FR-HIST-03** The output equals the report rendered at audit time.
@@ -445,13 +459,15 @@ One checkbox per Must requirement, generated from stage 3. POC proves the core i
 - [ ] FR-TRUST-04 A fixture citing `who.int` and a random blog reports 50%.
 - [ ] FR-MEDIA-02 A large PNG fixture gets an estimate.
 - [ ] FR-CLI-07 The written file parses back into default `Options`.
+- [ ] FR-CLI-08 With the release API served locally, there is no request and no prompt when stdin is not a terminal, and the cached answer stops a second request within 24 hours.
+- [ ] FR-CLI-09 Against a local release API that reports the running version, `sitevet update` exits 0 and says it is up to date.
 - [ ] FR-DIST-03 `brew install` installs a working binary.
 
 ### Non-functional (checked in M14, and NFR-11 at every milestone)
 
 - [ ] **NFR-01** Performance: a 100-page static audit (no browser) of a typical site finishes in under 60 s on a 16 GB M1 over a 100 Mbit connection, with the site's response time as the main cost. Rule and collector CPU time is under 50 ms per page on average.
 - [ ] **NFR-02** Memory: a 1,000-page static audit stays under 500 MB resident memory.
-- [ ] **NFR-03** Privacy: no telemetry, no update pings, no network requests except to the audited site, the external links it checks, and PSI when a key is set. History stays on the local disk.
+- [ ] **NFR-03** Privacy: no telemetry, no network requests except to the audited site, the external links it checks, an ARD file the site points to, PSI when a key is set, and the update check: at most one request a day to the GitHub releases API. History stays on the local disk.
 - [ ] **NFR-04** Politeness: at most `concurrency` requests in flight per host (default 5), and an optional per-host delay. The default user agent names sitevet and links to the repo.
 - [ ] **NFR-05** Scale: up to 10,000 pages per audit, HTML pages up to 10 MB each (larger pages are truncated and flagged), report tables capped.
 - [ ] **NFR-06** Platforms: library builds on stable Rust for all three desktop OSes (MSRV set in stage 4). CLI binaries for the five targets in FR-DIST-02.
@@ -509,7 +525,7 @@ Don't build these even if they look easy.
 2. `spawn` inside a non-tokio executor (runtime ownership, shutdown panic) : M0 spike, `shutdown_background()` in `Drop`, the `spawn-futures` example and test kept in CI.
 3. scraper's DOM is not `Send`, and memory at 10,000 pages : PageData principle (section 3), M0 memory spike, NFR-02 check before each release.
 4. Parity drift while the TS package keeps changing : port from commit `de27aea`. At the end of M2, compare against the TS repo's current HEAD and log differences in `PROGRESS.md` for Safi to decide.
-5. Scope (89 Must requirements for one developer) : parity first (M1 to M3, release 0.1), then one roadmap phase per milestone, each releasable.
+5. Scope (94 Must requirements for one developer) : parity first (M1 to M3, release 0.1), then one roadmap phase per milestone, each releasable.
 6. Multi-language text accuracy : fixture tests per language with hand-counted values (English, Arabic, a German or French page, a Chinese page).
 7. PSI quotas (25,000 per day, about 400 per 100 s from third-party sources) : cap with `psi_max_pages`, 4 in flight, one retry on 429, then skip with a reason.
 8. axe-core MPL-2.0 inside an MIT project : ship the file unmodified with its notices, list it in `THIRD_PARTY.md`, `cargo deny` allows MPL-2.0 for it only.

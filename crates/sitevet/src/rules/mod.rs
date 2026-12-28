@@ -3,6 +3,7 @@
 #[macro_use]
 pub(crate) mod kit;
 mod accessibility;
+pub(crate) mod agentic_browsing;
 mod analytics;
 mod content;
 mod core_seo;
@@ -138,6 +139,22 @@ pub struct RenderedData {
     pub axe_passes: Vec<AxePass>,
     /// None when the provider measured no performance numbers.
     pub metrics: Option<PerfMetrics>,
+    /// WebMCP tools the page registered. None when they were not looked for: PageSpeed Insights, or
+    /// a Chrome without WebMCP.
+    #[serde(default)]
+    pub webmcp_tools: Option<Vec<WebMcpTool>>,
+}
+
+/// A tool a page offers AI agents through WebMCP.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct WebMcpTool {
+    pub name: String,
+    pub description: String,
+    /// Property names from its input schema.
+    pub inputs: Vec<String>,
+    /// True for a form with a `toolname`, false for a tool a script registered.
+    pub from_form: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -338,6 +355,7 @@ pub fn all_rules() -> Vec<Arc<dyn Rule>> {
         eeat::rules(),
         accessibility::rules(),
         performance::rules(),
+        agentic_browsing::rules(),
     ]
     .concat()
 }
@@ -376,7 +394,7 @@ const fn category(id: &'static str, name: &'static str) -> Category {
 }
 
 /// The TS package's order, then sitevet's own.
-static CATEGORIES: [Category; 17] = [
+static CATEGORIES: [Category; 18] = [
     category("core-seo", "Core SEO"),
     category("content", "Content"),
     category("links", "Links"),
@@ -393,6 +411,7 @@ static CATEGORIES: [Category; 17] = [
     Category { needs_browser: true, ..category("accessibility", "Accessibility") },
     category("performance", "Performance"),
     category("answer-engine", "Answer engine"),
+    category("agentic-browsing", "Agentic browsing"),
     category("site", "Site-wide"),
 ];
 

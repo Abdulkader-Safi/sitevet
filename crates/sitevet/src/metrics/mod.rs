@@ -1,6 +1,7 @@
 //! Collectors, ported from the TS package's `src/metrics/*.ts`. Metrics are values and tables
 //! with their own status; they never touch the score.
 
+mod agentic;
 mod answer;
 mod directives;
 mod headings;
@@ -35,6 +36,7 @@ pub(crate) fn all() -> Vec<Arc<dyn Collector>> {
         trust::collectors(),
         performance::collectors(),
         tech::collectors(),
+        agentic::collectors(),
     ]
     .concat()
 }

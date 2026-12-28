@@ -55,8 +55,8 @@ pub use report::{
 };
 pub use rules::{
     AxePass, AxeViolation, Category, Collector, CollectorMeta, MetricInput, NavTimings, PerfMetrics, ROW_CAP,
-    RenderedData, Rule, RuleCx, RuleMeta, RuleResult, SlowResource, Stage, all_collectors, all_rules, categories,
-    select_rules,
+    RenderedData, Rule, RuleCx, RuleMeta, RuleResult, SlowResource, Stage, WebMcpTool, all_collectors, all_rules,
+    categories, select_rules,
 };
 pub use schema::{SchemaItem, SchemaNode, SchemaProperty, SchemaSource, SchemaValue};
 pub use score::{compute_overall, score_findings};
