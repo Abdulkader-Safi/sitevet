@@ -159,7 +159,7 @@ Conventions:
 
 | Field    | Type             | Notes                                                                                          |
 | -------- | ---------------- | ---------------------------------------------------------------------------------------------- |
-| findings | Vec<SiteFinding> | a Finding plus `urls: Vec<String>` it affects (duplicate group, orphans, redirect map entries) |
+| findings | Vec<SiteFinding> | a Finding plus `urls: Vec<String>` it affects (duplicate group, orphans, redirect map entries). Empty on a pass, and for a file the whole site shares, which counts at full weight |
 | metrics  | Vec<Metric>      | link graph table, click depth table, sitemap reconciliation, duplicate groups                  |
 
 ### PageData (internal, not in the report)
@@ -261,7 +261,7 @@ pub trait Collector: Send + Sync { fn meta(&self) -> CollectorMeta; fn collect(&
 pub trait SiteCollector: Send + Sync { /* same, over SiteCx */ }
 ```
 
-`RuleCx` gives `page: &PageData`, `dom: Option<&Html>` (only in the `Dom` stage), `links: &LinkStatusMap` (from `Enriched` on), `rendered: Option<&RenderedData>` (only in `Rendered`), and `site: &SiteData` (robots, sitemap). Rules are synchronous: every network result they need is fetched before their stage starts. This replaces the TS package's async `checkUrl` calls inside rules. A rule that needs links declares `Stage::Enriched`, and the link checker resolves all of a page's links first (FR-CRAWL-09). Errors: a rule that panics is caught, reported as an `info` finding "rule crashed", and the audit continues.
+`RuleCx` gives `page: &PageData`, `dom: Option<&Html>` (only in the `Dom` stage), `links: &LinkStatusMap` (from `Enriched` on), `rendered: Option<&RenderedData>` (only in `Rendered`), and `site: &SiteData` (robots, sitemap, llms.txt). Rules are synchronous: every network result they need is fetched before their stage starts. This replaces the TS package's async `checkUrl` calls inside rules. A rule that needs links declares `Stage::Enriched`, and the link checker resolves all of a page's links first (FR-CRAWL-09). Errors: a rule that panics is caught, reported as an `info` finding "rule crashed", and the audit continues.
 
 ### History (feature `history`)
 
@@ -339,6 +339,8 @@ sitevet has two visible surfaces: CLI terminal output and the HTML report.
 
 - **Untrusted input everywhere.** Anything the site sends (HTML, headers, robots files, sitemaps) is attacker-controlled. Parsing must not panic: rules run under `catch_unwind`, and every size is capped (HTML 10 MB, robots.txt 500 KB, sitemap 50 MB and 50,000 URLs per file, evidence 2,000 chars, JSON-LD block 1 MB).
 - **Decompression bombs:** cap decoded body size at the same limits, not just the transfer size.
+- **ARD file (FR-AGENT-02):** looked up after the crawl, since the start page can say where it is. It goes through the same fetcher as every page, so the SSRF rule below covers it, and stops at 10 MB. Nothing listed inside it is fetched.
+- **WebMCP (FR-AGENT-05):** Chrome starts with `--enable-features=WebMCP`. After the page is measured, sitevet sends `WebMCP.enable` and reads the tools from `WebMCP.toolsAdded`. It never calls a tool.
 - **SSRF:** a public site can link to `http://169.254.169.254/` or `http://localhost:6379/`. When the start URL resolves to a public address, sitevet refuses to request private, loopback, link-local and metadata addresses (checked after DNS resolution, so DNS rebinding is covered), unless `allow_private_network` is true. When the start URL is itself private (auditing `localhost:3000`), private addresses are allowed by default. This matters most for apps that host sitevet as a service.
 - **Report injection:** all page-derived text in the HTML report is escaped by askama's auto-escaping. No `|safe` filter on page data. Markdown escapes page text, so pipes, backticks, asterisks or angle brackets cannot break the layout. Screenshots are embedded as `data:image/png;base64` only.
 - **Browser isolation:** a fresh temporary profile per audit, deleted afterwards. Chrome's sandbox stays on. `--no-sandbox` is only added when the process runs as root on Linux (common in CI containers), and a warning says so. Downloads and permission prompts are denied through CDP.
