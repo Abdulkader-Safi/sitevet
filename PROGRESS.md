@@ -23,7 +23,24 @@ Build log for sitevet, kept per section 13 of `docs/spec/06-build-spec.md`.
 | Rule fixes from issues #18 to #27 | Merged in PR #28, released in 0.8.0 on 2026-12-27 |
 | Fixes for issues #29 and #30 | Merged in PR #31, released in 0.8.1 on 2026-12-27 |
 | Category list and checked category names (FR-RULE-04) | Merged in PR #32, released in 0.9.0 on 2026-12-28 |
+| Agentic browsing (FR-AGENT-01 to FR-AGENT-05) | Built on `feat/agentic-browsing`, not released |
 | M12 to M14     | Not started                              |
+
+## Agentic browsing
+
+A category after Lighthouse 13.9's Agentic Browsing: `llms.txt`, the ARD file, WebMCP forms and tools, plus a checklist.
+
+### Decisions made
+
+- Safi decided on 2026-12-28 that broken files and forms lower the score. Each is a warning: up to 6 points off the overall score.
+- A check that does not apply gives no finding. The category then has no score at all, where "100" would have been misleading.
+- Different from Lighthouse: a web page served at `/llms.txt`, a 5xx answer and a timeout do not fail. Sites that serve one page for every path would lose points for a file they never published.
+- `llms.txt` and the ARD file belong to the whole site, so their findings list no pages. `score::overall` counts such a finding at full weight once.
+- Accessibility and layout shift are checklist lines only. Their own rules already score them.
+- ARD validation is written from Lighthouse's port of the v0.91 conformance test. The inner shape of trust manifests and the ordering of several versions of one entry are not checked.
+- chromiumoxide 0.9.1 has no WebMCP types, so the command and event are written by hand in `browser.rs`. No new dependency.
+- Not built: the `AGENTIC_BROWSING` category from PageSpeed Insights. There is no recorded response to test it against.
+- Stage 06 of the spec is regenerated and now matches 03 and 05.
 
 ## Category list and checked category names
 
@@ -34,7 +51,7 @@ Picking categories with `only` and `skip` has worked since 0.1.0. This adds what
 - `sitevet::categories()` lists the 17 categories with ID, name and `needs_browser`. The HTML report takes its names and order from the same list.
 - An unknown name in `only` or `skip` is an error before the crawl. It used to run 0 checks and score 100, so a typo passed `--fail-under`. The categories of an app's own rules and collectors are accepted.
 - No presets such as "AIO". An app can keep its own sets, and `sitevet.toml` can hold one for the CLI.
-- Stages 03 and 05 of the spec are updated. Stage 06 still needs regenerating.
+- Stages 03, 05 and 06 of the spec are updated.
 
 ## Fixes for issues #29 and #30
 
@@ -44,7 +61,7 @@ Picking categories with `only` and `skip` has worked since 0.1.0. This adds what
 - #29: if the second try fails too, `accessibility/axe` warns with the reason. The six performance rules give unscored info with the reason as evidence, so it still shows when accessibility is left out.
 - #29: a tab is now closed after a failed or timed-out render. Before, it stayed open and kept loading next to the pages after it.
 - #30: a Google Maps link counts as an address when its text has a digit. A Maps link with a review count in its text ("120 reviews") passes too.
-- Stage 05 of the spec describes the second try. Stage 06 still needs regenerating.
+- Stage 05 of the spec describes the second try.
 
 ## Rule fixes from issues #18 to #27
 
@@ -57,7 +74,7 @@ Ten issues found while using 0.7.0, nine of them false alarms or double counting
 - #21: pages with a canonical to another URL, or with noindex, are left out of the duplicate checks. URLs that differ only by `page` count as one for titles and descriptions, but not for H1s or near-duplicates.
 - #19: only inline styles are read. An image positioned by a stylesheet still warns.
 - #27: `--media` and `--media-max-requests` are hidden from the help and still parse. Turning media on is an error in every build until M12.
-- Stage 03 of the spec lists the differences from the TS package. Stage 06 still needs regenerating.
+- Stage 03 of the spec lists the differences from the TS package.
 
 ## M11: tech stack fingerprinting
 

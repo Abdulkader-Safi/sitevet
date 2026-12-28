@@ -134,7 +134,8 @@ pub struct SiteResult {
 pub struct SiteFinding {
     #[serde(flatten)]
     pub finding: Finding,
-    /// The pages in a duplicate group, the orphans, the redirecting links. Empty on a pass.
+    /// The pages in a duplicate group, the orphans, the redirecting links. Empty on a pass, and
+    /// for a file the whole site shares, such as `/llms.txt`.
     pub urls: Vec<String>,
 }
 

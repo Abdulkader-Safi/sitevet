@@ -132,5 +132,5 @@ pub(crate) fn from_response(v: &Value) -> RenderedData {
             _ => {}
         }
     }
-    RenderedData { ok: true, error: None, axe, axe_passes, metrics: Some(metrics) }
+    RenderedData { ok: true, error: None, axe, axe_passes, metrics: Some(metrics), webmcp_tools: None }
 }

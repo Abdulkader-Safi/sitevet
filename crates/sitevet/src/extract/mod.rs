@@ -46,6 +46,9 @@ pub struct PageData {
     pub http_version: Option<String>,
     /// 256-bit SimHash of the main content's word 5-shingles. None under 50 words.
     pub simhash: Option<[u64; 4]>,
+    /// Where the page says the site's ARD file is, from `Link` headers and `<link>` tags.
+    #[serde(default)]
+    pub ard_links: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -114,6 +117,7 @@ struct Sel {
     images: Selector,
     scripts: Selector,
     stylesheets: Selector,
+    rel_links: Selector,
     body: Selector,
 }
 
@@ -130,6 +134,7 @@ static SEL: LazyLock<Sel> = LazyLock::new(|| {
         images: s("img"),
         scripts: s("script"),
         stylesheets: s(r#"link[rel~="stylesheet" i][href]"#),
+        rel_links: s("link[rel][href]"),
         body: s("body"),
     }
 });
@@ -200,6 +205,9 @@ pub(crate) fn extract(dom: &Html, page: &mut PageData, origin: &url::Origin) {
         .collect();
     page.stylesheets =
         dom.select(&sel.stylesheets).filter_map(|l| attr(&l, "href").and_then(|h| abs(&h)).map(String::from)).collect();
+    let rel_links: Vec<(String, String)> =
+        dom.select(&sel.rel_links).filter_map(|l| Some((attr(&l, "rel")?, attr(&l, "href")?))).collect();
+    page.ard_links = crate::crawl::ard_links(page, &rel_links);
     page.text = dom.select(&sel.body).next().map_or_else(|| visible_text(root), visible_text);
     page.language = crate::text::language(dom, page.lang.as_deref());
     page.schema = crate::schema::extract(dom);

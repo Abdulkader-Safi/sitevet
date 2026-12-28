@@ -875,7 +875,7 @@
           "type": "string"
         },
         "urls": {
-          "description": "The pages in a duplicate group, the orphans, the redirecting links. Empty on a pass.",
+          "description": "The pages in a duplicate group, the orphans, the redirecting links. Empty on a pass, and\nfor a file the whole site shares, such as `/llms.txt`.",
           "type": "array",
           "items": {
             "type": "string"

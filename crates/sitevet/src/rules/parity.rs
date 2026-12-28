@@ -33,11 +33,11 @@ fn registry_has_the_ts_rules_plus_new_ones() {
     // 94 from the TS package, then structured-data/faqpage-valid and howto-valid (M7), then
     // legal/refund-policy, legal/ad-disclosure, eeat/contact-details, eeat/editorial-policy and
     // eeat/nap-consistency (M9), then performance/font-display, http-version, resource-hints and
-    // third-party-scripts (M10). core-seo/robots-meta-indexable is gone: crawlability/page-indexable
+    // third-party-scripts (M10), then agentic-browsing/webmcp-forms. core-seo/robots-meta-indexable is gone: crawlability/page-indexable
     // reads the same tag, and the X-Robots-Tag header too (issue #23).
     let rules = super::all_rules();
-    assert_eq!(rules.len(), 104);
-    assert_eq!(rules.iter().map(|r| r.meta().id).collect::<HashSet<_>>().len(), 104);
+    assert_eq!(rules.len(), 105);
+    assert_eq!(rules.iter().map(|r| r.meta().id).collect::<HashSet<_>>().len(), 105);
     // Every rule ID sits under its own category.
     assert!(rules.iter().all(|r| r.meta().id.starts_with(&format!("{}/", r.meta().category))));
 }

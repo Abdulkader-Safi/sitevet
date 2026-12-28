@@ -183,6 +183,8 @@ async fn audit(url: String, options: Options, events: &Events) -> Result<AuditRe
     let checks_total = pages_total * static_checks + rendered.len() as u32 * rendered_rules.len() as u32;
     events.send(AuditEvent::CrawlComplete { pages: pages_total, checks_total, ms: crawl_ms }).await;
 
+    let start_ard_links =
+        crawled.pages.iter().find(|(p, _)| p.depth == 0).map(|(p, _)| p.ard_links.clone()).unwrap_or_default();
     let need_links = !enriched_rules.is_empty() || !enriched_collectors.is_empty();
     let (checks_done, pages_done) = (AtomicU32::new(0), AtomicU32::new(0));
     let (redirects, blocked) = (crawled.redirects, crawled.blocked);
@@ -232,7 +234,7 @@ async fn audit(url: String, options: Options, events: &Events) -> Result<AuditRe
                         .await;
                     findings.extend(o.results.into_iter().map(|r| finding(&o.meta, r, &page.url)));
                 }
-                let summary = SitePage::new(&page);
+                let summary = SitePage::new(&page).with_agent_facts(&findings, data);
                 let result = page_result(page, findings, metrics);
                 events
                     .send(AuditEvent::PageComplete {
@@ -253,6 +255,13 @@ async fn audit(url: String, options: Options, events: &Events) -> Result<AuditRe
         .await;
     let (pages, summaries): (Vec<PageResult>, Vec<SitePage>) = results.into_iter().unzip();
 
+    // The start page can say where the ARD file is, so it is looked up after the crawl.
+    let ard = if rules::wanted(&options, "agentic-browsing") {
+        crawl::load_ard(&fetcher, &start, &site, &start_ard_links).await
+    } else {
+        crawl::Ard::default()
+    };
+
     // Site-wide checks compare every page: CPU only, so off the async threads.
     let site_result = {
         let (site, blocked, start, options) = (site.clone(), blocked.clone(), start.to_string(), options.clone());
@@ -263,6 +272,7 @@ async fn audit(url: String, options: Options, events: &Events) -> Result<AuditRe
                 redirects: &redirects,
                 blocked: &blocked,
                 site: &site,
+                ard: &ard,
                 start: &start,
                 click_depth_warn: options.click_depth_warn,
                 wanted: &wanted,

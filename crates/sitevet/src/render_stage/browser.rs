@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chromiumoxide::browser::{Browser, BrowserConfig};
+use chromiumoxide::cdp::CustomEvent;
 use chromiumoxide::cdp::browser_protocol::browser::{SetDownloadBehaviorBehavior, SetDownloadBehaviorParams};
 use chromiumoxide::cdp::browser_protocol::fetch::{
     ContinueRequestParams, EnableParams as FetchEnableParams, EventRequestPaused, FailRequestParams,
@@ -14,12 +15,13 @@ use chromiumoxide::cdp::browser_protocol::network::ErrorReason;
 use chromiumoxide::cdp::browser_protocol::target::CloseTargetParams;
 use chromiumoxide::cdp::js_protocol::runtime::EvaluateParams;
 use chromiumoxide::page::Page;
-use futures::StreamExt;
+use chromiumoxide::types::{MethodId, MethodType};
+use futures::{FutureExt, StreamExt};
 use serde_json::Value;
 
 use super::{Rendered, collect_reporting};
 use crate::engine::Events;
-use crate::rules::{AxePass, AxeViolation, NavTimings, PerfMetrics, RenderedData, SlowResource};
+use crate::rules::{AxePass, AxeViolation, NavTimings, PerfMetrics, RenderedData, SlowResource, WebMcpTool};
 use crate::{Error, Options, Result};
 
 /// Bundled unmodified (MPL-2.0); see THIRD_PARTY.md.
@@ -140,6 +142,8 @@ impl Renderer {
             .user_data_dir(&profile)
             .window_size(1280, 800)
             .viewport(None)
+            // Off by default in Chrome. Versions without WebMCP ignore the name.
+            .arg(("enable-features", "WebMCP"))
             .launch_timeout(Duration::from_secs(30));
         if running_as_root() {
             tracing::warn!("running as root: Chrome's sandbox is off");
@@ -380,7 +384,71 @@ async fn measure(page: &Page, slow_ms: u64) -> std::result::Result<RenderedData,
     };
     // axe can fail on unusual pages; the metrics still count.
     let (axe, axe_passes) = run_axe(page).await.unwrap_or_default();
-    Ok(RenderedData { ok: true, error: None, axe, axe_passes, metrics: Some(metrics) })
+    Ok(RenderedData {
+        ok: true,
+        error: None,
+        axe,
+        axe_passes,
+        metrics: Some(metrics),
+        webmcp_tools: webmcp_tools(page).await,
+    })
+}
+
+/// `WebMCP.enable`: Chrome answers with a [`ToolsAdded`] event for the tools already registered.
+/// chromiumoxide's protocol version is older than WebMCP, so both are written out here.
+#[derive(Debug, serde::Serialize)]
+struct WebMcpEnable {}
+
+impl chromiumoxide::Method for WebMcpEnable {
+    fn identifier(&self) -> MethodId {
+        "WebMCP.enable".into()
+    }
+}
+
+impl chromiumoxide::Command for WebMcpEnable {
+    type Response = Value;
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ToolsAdded {
+    #[serde(default)]
+    tools: Vec<Value>,
+}
+
+impl MethodType for ToolsAdded {
+    fn method_id() -> MethodId {
+        "WebMCP.toolsAdded".into()
+    }
+}
+
+impl CustomEvent for ToolsAdded {}
+
+/// The page's WebMCP tools. None when this Chrome has no WebMCP.
+async fn webmcp_tools(page: &Page) -> Option<Vec<WebMcpTool>> {
+    let mut added = page.event_listener::<ToolsAdded>().await.ok()?;
+    page.execute(WebMcpEnable {}).await.ok()?;
+    // Chrome sends the event before it answers the command. One more round trip makes sure the
+    // event has gone through the handler.
+    eval(page, "1").await.ok()?;
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    while let Some(Some(event)) = added.next().now_or_never() {
+        for t in &event.tools {
+            let s = |key: &str| t[key].as_str().unwrap_or("").to_string();
+            if seen.insert(t["toolId"].as_str().map_or_else(|| s("name"), str::to_string)) {
+                out.push(WebMcpTool {
+                    name: s("name"),
+                    description: s("description"),
+                    inputs: t["inputSchema"]["properties"]
+                        .as_object()
+                        .map(|p| p.keys().cloned().collect())
+                        .unwrap_or_default(),
+                    from_form: !t["backendNodeId"].is_null(),
+                });
+            }
+        }
+    }
+    Some(out)
 }
 
 async fn run_axe(page: &Page) -> Option<(Vec<AxeViolation>, Vec<AxePass>)> {

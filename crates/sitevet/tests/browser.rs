@@ -145,3 +145,45 @@ async fn performance_timings_inp_and_slow_requests() {
     };
     assert!(slow.iter().any(|r| matches!(&r[0], sitevet::MetricCell::Text(u) if u.ends_with("/slow.png"))), "{slow:?}");
 }
+
+/// FR-AGENT-05: tools from a form and from a script are listed, and the checklist gets its
+/// accessibility and layout shift lines.
+#[tokio::test]
+async fn webmcp_tools_are_listed() {
+    if !chrome_tests() {
+        return;
+    }
+    let html = r#"<!doctype html><html lang="en"><head><title>Tools</title></head><body><main><h1>Book</h1>
+<form toolname="book_table" tooldescription="Book a table"><label>Guests <input name="guests" required></label></form></main>
+<script>document.modelContext && document.modelContext.registerTool({ name: 'search_menu', description: 'Search the menu',
+  inputSchema: { type: 'object', properties: { query: { type: 'string' } } }, execute() {} });</script></body></html>"#;
+    let fx = Fixture::start(Site::new().page("/", html).page("/plain", "<title>Plain</title>")).await;
+    let mut options = browser_options();
+    options.only = vec!["agentic-browsing".into()];
+    let report = audit(&fx.url("/"), options.clone()).await.unwrap();
+    let table = |metrics: &[sitevet::Metric], id: &str| -> Vec<String> {
+        let m = metrics.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("no {id}"));
+        let sitevet::MetricBody::Table { rows, .. } = &m.body else { panic!("{id} is a value") };
+        rows.iter()
+            .map(|r| {
+                r.iter()
+                    .map(|c| match c {
+                        sitevet::MetricCell::Text(t) => t.clone(),
+                        other => format!("{other:?}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            })
+            .collect()
+    };
+    let mut tools = table(&report.pages[0].metrics, "agentic-browsing/webmcp-tools");
+    tools.sort();
+    assert_eq!(tools, ["book_table | form | Book a table | guests", "search_menu | script | Search the menu | query"]);
+    let lines = table(&report.site.metrics, "agentic-browsing/checklist");
+    assert!(lines[2].starts_with("WebMCP tools | passed"), "{lines:?}");
+    assert!(lines[3].starts_with("Accessibility for agents | passed"), "{lines:?}");
+    assert!(lines[4].starts_with("Layout shift (CLS) | passed"), "{lines:?}");
+
+    let plain = audit(&fx.url("/plain"), options).await.unwrap();
+    assert!(!plain.pages[0].metrics.iter().any(|m| m.id == "agentic-browsing/webmcp-tools"));
+}

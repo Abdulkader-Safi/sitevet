@@ -34,6 +34,20 @@ Overall score: **0/100** (Poor). 5 pages audited on 2026-01-01T00:00:00Z in 1.0 
 
 7 other site-wide checks passed.
 
+| Metric | Value | Status | Note |
+| --- | --- | --- | --- |
+| Agent checks passed | nothing to check | missing | Checks that do not apply or were not measured are left out |
+
+**Agent checklist**
+
+| Check | Result | Details |
+| --- | --- | --- |
+| llms.txt | does not apply | No llms.txt |
+| ARD file | does not apply | No ARD file |
+| WebMCP tools | does not apply | No form tools. Tools added by scripts only show with --browser and a Chrome that has WebMCP |
+| Accessibility for agents | not measured | Needs --browser or a PageSpeed Insights key |
+| Layout shift (CLS) | not measured | Needs --browser or a PageSpeed Insights key |
+
 **Duplicate groups**
 
 None found.

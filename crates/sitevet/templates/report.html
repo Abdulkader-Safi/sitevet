@@ -217,7 +217,7 @@
     <section class="view view-site doc" aria-labelledby="site-h">
       <h2 id="site-h">Site-wide</h2>
       {% if let Some(site) = v.site %} {% if site.issues.is_empty() %}
-      <p class="empty">All {{ site.passed }} site-wide checks passed.</p>
+      <p class="empty">{% if site.passed == 0 %}No site-wide issues.{% else if site.passed == 1 %}The site-wide check passed.{% else %}All {{ site.passed }} site-wide checks passed.{% endif %}</p>
       {% else %}
       <ul class="findings">
         {% for f in site.issues %}{% call m::finding(f) %}{% endcall %}{% endfor %}

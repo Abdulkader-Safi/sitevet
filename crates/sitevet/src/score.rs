@@ -80,7 +80,8 @@ pub(crate) fn overall(pages: &[PageResult], site: &[SiteFinding]) -> u8 {
     let site_penalty: f64 = site
         .iter()
         .map(|f| {
-            let share = (f.urls.len() as f64 / total).min(1.0);
+            // No pages listed: the finding is about a file the whole site shares.
+            let share = if f.urls.is_empty() { 1.0 } else { (f.urls.len() as f64 / total).min(1.0) };
             let w = overall_weight(f.finding.severity);
             match f.finding.status {
                 Status::Fail => w * share,
@@ -195,5 +196,7 @@ mod tests {
         // A share is capped at the whole site.
         assert_eq!(overall(&pages, &[site(Status::Fail, Severity::Error, 9)]), 78);
         assert_eq!(overall(&pages, &[site(Status::Pass, Severity::Error, 0)]), 100);
+        // No pages listed: a file the whole site shares. 100 - 11 * 0.55 = 94.
+        assert_eq!(overall(&pages, &[site(Status::Warn, Severity::Warning, 0)]), 94);
     }
 }
