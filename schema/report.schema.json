@@ -556,7 +556,7 @@
           "minimum": 0
         },
         "only": {
-          "description": "Categories to run. Empty means all.",
+          "description": "Categories to run, by ID (`sitevet rules` or `categories()` list them). Empty means all.",
           "type": "array",
           "default": [],
           "items": {

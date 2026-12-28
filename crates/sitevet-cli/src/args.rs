@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use clap::builder::PossibleValuesParser;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
@@ -52,6 +53,11 @@ pub enum FailOn {
     Warning,
 }
 
+/// Lists the categories in the help and rejects any other name.
+fn category_ids() -> PossibleValuesParser {
+    PossibleValuesParser::new(sitevet::categories().iter().map(|c| c.id))
+}
+
 #[derive(Args, Default)]
 pub struct AuditArgs {
     /// The start URL, e.g. https://example.com
@@ -82,10 +88,10 @@ pub struct AuditArgs {
     pub baseline: Option<String>,
 
     /// Categories to run, comma separated. Default: all.
-    #[arg(long, value_delimiter = ',', help_heading = "Audit options")]
+    #[arg(long, value_delimiter = ',', value_parser = category_ids(), help_heading = "Audit options")]
     pub only: Option<Vec<String>>,
     /// Categories to skip, comma separated.
-    #[arg(long, value_delimiter = ',', help_heading = "Audit options")]
+    #[arg(long, value_delimiter = ',', value_parser = category_ids(), help_heading = "Audit options")]
     pub skip: Option<Vec<String>>,
     /// Default 100, at most 10000.
     #[arg(long, help_heading = "Audit options")]
@@ -355,6 +361,16 @@ mod tests {
         let mut cmd = <Cli as clap::CommandFactory>::command();
         let help = cmd.find_subcommand_mut("audit").unwrap().render_long_help().to_string();
         assert!(help.contains("--screenshots") && !help.contains("--media"), "{help}");
+    }
+
+    #[test]
+    fn categories_are_listed_and_checked() {
+        let mut cmd = <Cli as clap::CommandFactory>::command();
+        let help = cmd.find_subcommand_mut("audit").unwrap().render_long_help().to_string();
+        assert!(help.contains("answer-engine") && help.contains("structured-data"), "{help}");
+        let parse = |c: &str| Cli::try_parse_from(["sitevet", "audit", "https://e.com", "--only", c]).err();
+        assert!(parse("core-seo,crawlability").is_none());
+        assert!(parse("core-seo,core-sea").unwrap().to_string().contains("core-seo"));
     }
 
     #[test]
