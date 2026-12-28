@@ -18,6 +18,7 @@ pub(crate) const WEBMCP_FORMS: &str = "agentic-browsing/webmcp-forms";
 // ponytail: forms and fields past these are ignored without a note. Real pages have far fewer.
 const MAX_FORMS: usize = 500;
 const MAX_FIELDS: usize = 2_000;
+const MAX_DEPTH: usize = 1_000;
 
 pub(super) fn rules() -> Vec<Arc<dyn Rule>> {
     vec![Arc::new(WebMcpForms)]
@@ -43,7 +44,7 @@ fn attr<'a>(e: &ElementRef<'a>, name: &str) -> &'a str {
 }
 
 fn inside<'a>(e: &ElementRef<'a>, tag: &str) -> Vec<ElementRef<'a>> {
-    e.ancestors().filter_map(ElementRef::wrap).filter(|a| a.value().name() == tag).collect()
+    e.ancestors().take(MAX_DEPTH).filter_map(ElementRef::wrap).filter(|a| a.value().name() == tag).collect()
 }
 
 pub(crate) fn forms(dom: &Html) -> Vec<Form> {
@@ -79,7 +80,18 @@ pub(crate) fn forms(dom: &Html) -> Vec<Form> {
             fields_of.entry(form).or_default().push(*c);
         }
     }
-    let filled = |e: &ElementRef| e.text().any(|t| !t.trim().is_empty());
+    // Every element with text in it, in one pass: a walk up stops where an earlier one has been.
+    let mut has_text = HashSet::new();
+    for node in dom.tree.nodes().filter(|n| n.value().as_text().is_some_and(|t| !t.trim().is_empty())) {
+        for a in node.ancestors() {
+            if !has_text.insert(a.id()) {
+                break;
+            }
+        }
+    }
+    let filled = |e: &ElementRef| has_text.contains(&e.id());
+    let titled: HashSet<_> =
+        all(dom, "fieldset > legend").iter().filter(|l| filled(l)).filter_map(|l| l.parent()).map(|f| f.id()).collect();
     let labelled: HashSet<&str> = all(dom, "label[for]")
         .iter()
         .take(MAX_FIELDS)
@@ -131,9 +143,7 @@ pub(crate) fn forms(dom: &Html) -> Vec<Form> {
                     .filter(|c| !attr(c, "name").is_empty())
                     .filter(|c| {
                         if radio(c) {
-                            !inside(c, "fieldset")
-                                .iter()
-                                .any(|f| f.child_elements().any(|l| l.value().name() == "legend" && filled(&l)))
+                            !inside(c, "fieldset").iter().any(|f| titled.contains(&f.id()))
                                 && !explained.contains(attr(c, "name"))
                         } else {
                             !described(c)
@@ -225,6 +235,20 @@ mod tests {
             .map(|i| format!(r#"<form id="f{i}" toolname="t" tooldescription="d"></form><input name="a" form="f{i}">"#))
             .collect();
         assert_eq!(super::forms(&scraper::Html::parse_document(&body)).len(), super::MAX_FORMS);
+    }
+
+    /// Fields must not each scan the same blank label or the same empty legends again.
+    #[test]
+    fn blank_labels_and_legends_are_read_once() {
+        let blanks = "<i></i>".repeat(100_000);
+        let legends = "<legend></legend>".repeat(100_000);
+        let fields = r#"<input name="a"><input type="radio" name="r">"#.repeat(1_000);
+        let html = scraper::Html::parse_document(&tool(&format!(
+            "<fieldset>{legends}<label>{blanks}{fields}</label></fieldset>"
+        )));
+        let started = std::time::Instant::now();
+        assert_eq!(super::forms(&html)[0].suggestions.len(), 1);
+        assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
     }
 
     /// Each case was run in Chrome 159, which reported an issue for the second list only.
