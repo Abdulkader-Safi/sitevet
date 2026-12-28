@@ -38,6 +38,7 @@ A category after Lighthouse 13.9's Agentic Browsing: `llms.txt`, the ARD file, W
 - `llms.txt` and the ARD file belong to the whole site, so their findings list no pages. `score::overall` counts such a finding at full weight once.
 - Accessibility and layout shift are checklist lines only. Their own rules already score them.
 - ARD validation is written from Lighthouse's port of the v0.91 conformance test. The inner shape of trust manifests and the ordering of several versions of one entry are not checked.
+- Limits against hostile sites: 5 advertised ARD links followed, 1,000 ARD entries checked, 500 forms and 2,000 fields read per page.
 - chromiumoxide 0.9.1 has no WebMCP types, so the command and event are written by hand in `browser.rs`. No new dependency.
 - Not built: the `AGENTIC_BROWSING` category from PageSpeed Insights. There is no recorded response to test it against.
 - Stage 06 of the spec is regenerated and now matches 03 and 05.

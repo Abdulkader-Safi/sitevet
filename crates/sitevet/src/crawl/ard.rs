@@ -2,7 +2,8 @@
 //! site offers. The lookup order and the checks follow Lighthouse's port of the ARD v0.91
 //! conformance test (`third-party/ard/ard.js`, upstream commit ed38eb8).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::LazyLock;
 
 use reqwest::Method;
 use serde_json::{Map, Value};
@@ -14,6 +15,18 @@ use crate::rules::kit::{clip, re};
 use crate::{PageData, SiteData};
 
 const WELL_KNOWN: [&str; 2] = ["/.well-known/ai-catalog.json", "/.well-known/ard.json"];
+/// Limits on what a hostile site can make the audit do: links followed, and entries checked.
+const MAX_LINKS: usize = 5;
+const MAX_ENTRIES: usize = 1_000;
+
+static IDENTIFIER: LazyLock<regex::Regex> = LazyLock::new(|| {
+    let part = r"(?:[a-zA-Z0-9._~!$&'()*+,;=@/-]|%[0-9a-fA-F]{2})+";
+    re(&format!("^urn:air:[a-zA-Z0-9.-]+:{part}(?::{part})?$"))
+});
+static MEDIA_TYPE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    let name = r"[0-9A-Za-z][0-9A-Za-z!#$&^_.+-]{0,126}";
+    re(&format!("^{name}/{name}$"))
+});
 
 /// What the ARD lookup found, once per audit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -69,7 +82,7 @@ pub(crate) async fn load(fetcher: &Fetcher, start: &Url, site: &SiteData, page_l
     let agentmap =
         re(r"(?im)^\s*Agentmap:\s*(\S+)").captures(&site.robots.content).and_then(|c| start.join(&c[1]).ok());
     let mut failed: Vec<(Url, String)> = Vec::new();
-    for url in agentmap.into_iter().chain(page_links.iter().filter_map(|l| Url::parse(l).ok())) {
+    for url in agentmap.into_iter().chain(page_links.iter().filter_map(|l| Url::parse(l).ok())).take(MAX_LINKS) {
         if failed.iter().any(|(u, _)| *u == url) {
             continue;
         }
@@ -199,8 +212,13 @@ fn validate(body: &str) -> Manifest {
     };
     m.entries = entries.len();
     let empty = Map::new();
-    let mut versions: HashMap<&str, Vec<Option<&Value>>> = HashMap::new();
-    for (i, entry) in entries.iter().enumerate() {
+    if entries.len() > MAX_ENTRIES {
+        m.suggestions.push(format!("only the first {MAX_ENTRIES} entries were checked"));
+    }
+    // One identifier may be listed once per version.
+    let mut versions: HashMap<&str, HashSet<Option<String>>> = HashMap::new();
+    let mut repeated: BTreeSet<&str> = BTreeSet::new();
+    for (i, entry) in entries.iter().take(MAX_ENTRIES).enumerate() {
         let e = entry.as_object().unwrap_or(&empty);
         let text = |key: &str| e.get(key).and_then(Value::as_str).filter(|s| !s.is_empty());
         let label = text("displayName")
@@ -211,16 +229,14 @@ fn validate(body: &str) -> Manifest {
         m.errors.extend(errors.into_iter().map(|p| format!("{label}: {p}")));
         m.suggestions.extend(suggestions.into_iter().map(|p| format!("{label}: {p}")));
         if let Some(id) = text("identifier") {
-            versions.entry(id).or_default().push(e.get("version"));
+            let version = e.get("version").map(Value::to_string);
+            let seen = versions.entry(id).or_default();
+            let unversioned = !seen.is_empty() && (version.is_none() || seen.contains(&None));
+            if !seen.insert(version) || unversioned {
+                repeated.insert(id);
+            }
         }
     }
-    // One identifier may be listed once per version.
-    let mut repeated: Vec<&str> = versions
-        .iter()
-        .filter(|(_, v)| v.len() > 1 && (v.contains(&None) || v.iter().enumerate().any(|(i, a)| v[..i].contains(a))))
-        .map(|(id, _)| *id)
-        .collect();
-    repeated.sort_unstable();
     m.errors.extend(
         repeated.into_iter().map(|id| format!("\"{}\" is listed twice without its own \"version\"", clip(id, 60))),
     );
@@ -262,29 +278,28 @@ fn check_entry(e: &Map<String, Value>, errors: &mut Vec<String>, suggestions: &m
     match e.get("trustManifests") {
         None => {}
         Some(Value::Array(manifests)) => {
-            for t in manifests {
-                match t.get("contributor").and_then(Value::as_str).filter(|c| !c.is_empty()) {
-                    None => errors.push("a trust manifest has no \"contributor\"".into()),
-                    Some(c)
-                        if t.pointer("/signature/signer").is_some_and(|s| !s.is_null() && s.as_str() != Some(c)) =>
-                    {
-                        errors.push("a trust manifest is signed by someone other than its \"contributor\"".into());
-                    }
-                    Some(_) => {}
-                }
+            fn contributor(t: &Value) -> Option<&str> {
+                t.get("contributor").and_then(Value::as_str).filter(|c| !c.is_empty())
+            }
+            if manifests.iter().any(|t| contributor(t).is_none()) {
+                errors.push("a trust manifest has no \"contributor\"".into());
+            }
+            if manifests.iter().any(|t| {
+                let signer = t.pointer("/signature/signer").filter(|s| !s.is_null());
+                contributor(t).is_some_and(|c| signer.is_some_and(|s| s.as_str() != Some(c)))
+            }) {
+                errors.push("a trust manifest is signed by someone other than its \"contributor\"".into());
             }
         }
         Some(_) => errors.push("\"trustManifests\" must be a list".into()),
     }
 
-    let part = r"(?:[a-zA-Z0-9._~!$&'()*+,;=@/-]|%[0-9a-fA-F]{2})+";
-    if text("identifier").is_some_and(|id| !re(&format!("^urn:air:[a-zA-Z0-9.-]+:{part}(?::{part})?$")).is_match(id)) {
+    if text("identifier").is_some_and(|id| !IDENTIFIER.is_match(id)) {
         suggestions.push("write the identifier as urn:air:<domain>:<name>".into());
     }
     if let Some(ty) = text("type") {
         let base = ty.split(';').next().unwrap_or(ty).trim().to_ascii_lowercase();
-        let name = r"[0-9A-Za-z][0-9A-Za-z!#$&^_.+-]{0,126}";
-        if !re(&format!("^{name}/{name}$")).is_match(&base) {
+        if !MEDIA_TYPE.is_match(&base) {
             suggestions.push(format!("\"{}\" is not a media type", clip(ty, 60)));
         } else if base == "application/mcp-server+json" {
             suggestions.push("the type is now called application/mcp-server-card+json".into());
@@ -398,6 +413,16 @@ mod tests {
             links(&page, &tags),
             ["https://b.com/c.json", "https://a.com/en/h-ard.json", "https://a.com/t.json"]
         );
+    }
+
+    #[test]
+    fn huge_manifests_are_cut_short() {
+        let m = validate(&format!(r#"{{"specVersion":"1.0","entries":[{}0]}}"#, "0,".repeat(200_000)));
+        assert_eq!(m.entries, 200_001);
+        assert!(m.errors.len() < 4_000, "{}", m.errors.len());
+        assert_eq!(m.suggestions[0], "only the first 1000 entries were checked");
+        let trust = format!(r#","url":"https://a.com","trustManifests":[{}0]"#, "0,".repeat(200_000));
+        assert_eq!(validate(&entry(&trust)).errors.len(), 1);
     }
 
     /// A public site must not steer the audit to a private address through its ARD links. The

@@ -2,15 +2,22 @@
 //! What counts as broken follows Chrome 159 and its `FormModelContext*` issues. The other checks
 //! in this category look at the whole site, so they are in `site/agentic.rs`.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use scraper::{ElementRef, Html};
 
-use super::kit::{all, clip, text};
+use super::kit::{all, clip};
 use crate::{Rule, RuleResult as R};
 
 const CATEGORY: &str = "agentic-browsing";
 pub(crate) const WEBMCP_FORMS: &str = "agentic-browsing/webmcp-forms";
+
+/// Each field walks up the page and each form is reported, so a hostile page can't be allowed any
+/// number of them.
+// ponytail: forms and fields past these are ignored without a note. Real pages have far fewer.
+const MAX_FORMS: usize = 500;
+const MAX_FIELDS: usize = 2_000;
 
 pub(super) fn rules() -> Vec<Arc<dyn Rule>> {
     vec![Arc::new(WebMcpForms)]
@@ -40,12 +47,13 @@ fn inside<'a>(e: &ElementRef<'a>, tag: &str) -> Vec<ElementRef<'a>> {
 }
 
 pub(crate) fn forms(dom: &Html) -> Vec<Form> {
-    let forms = all(dom, "form");
+    let forms: Vec<ElementRef> = all(dom, "form").into_iter().take(MAX_FORMS).collect();
     if forms.is_empty() {
         return Vec::new();
     }
     let controls: Vec<ElementRef> = all(dom, "input, select, textarea")
         .into_iter()
+        .take(MAX_FIELDS)
         .filter(|c| {
             let kind = attr(c, "type").to_ascii_lowercase();
             let button = ["hidden", "submit", "button", "reset", "image"].contains(&kind.as_str());
@@ -54,24 +62,40 @@ pub(crate) fn forms(dom: &Html) -> Vec<Form> {
                 && !inside(c, "fieldset").iter().any(|f| f.value().attr("disabled").is_some())
         })
         .collect();
-    let labels = all(dom, "label");
-    // A `form` attribute wins over the form around the field.
-    let owner = |c: &ElementRef| match c.value().attr("form") {
-        Some(id) => forms.iter().find(|f| f.value().attr("id") == Some(id)).map(|f| f.id()),
-        None => inside(c, "form").first().map(|f| f.id()),
-    };
+    let mut by_id = HashMap::new();
+    for f in &forms {
+        if let Some(id) = f.value().attr("id") {
+            by_id.entry(id).or_insert(f.id());
+        }
+    }
+    let mut fields_of: HashMap<_, Vec<ElementRef>> = HashMap::new();
+    for c in &controls {
+        // A `form` attribute wins over the form around the field.
+        let owner = match c.value().attr("form") {
+            Some(id) => by_id.get(id).copied(),
+            None => inside(c, "form").first().map(|f| f.id()),
+        };
+        if let Some(form) = owner {
+            fields_of.entry(form).or_default().push(*c);
+        }
+    }
+    let filled = |e: &ElementRef| e.text().any(|t| !t.trim().is_empty());
+    let labelled: HashSet<&str> = all(dom, "label[for]")
+        .iter()
+        .take(MAX_FIELDS)
+        .filter(|l| filled(l))
+        .filter_map(|l| l.value().attr("for"))
+        .collect();
     let described = |c: &ElementRef| {
-        let filled = |e: &ElementRef| !text(*e).trim().is_empty();
         !attr(c, "toolparamdescription").is_empty()
             || inside(c, "label").iter().any(filled)
-            || (!attr(c, "id").is_empty()
-                && labels.iter().any(|l| l.value().attr("for") == c.value().attr("id") && filled(l)))
+            || (!attr(c, "id").is_empty() && c.value().attr("id").is_some_and(|id| labelled.contains(id)))
     };
 
     forms
         .iter()
         .map(|form| {
-            let fields: Vec<&ElementRef> = controls.iter().filter(|c| owner(c) == Some(form.id())).collect();
+            let fields = fields_of.remove(&form.id()).unwrap_or_default();
             let (name, description) = (attr(form, "toolname"), attr(form, "tooldescription"));
             let has_description = form.value().attr("tooldescription").is_some();
             let is_tool = form.value().attr("toolname").is_some() || has_description;
@@ -97,16 +121,20 @@ pub(crate) fn forms(dom: &Html) -> Vec<Form> {
                 }
                 // The label on a radio button names one choice. The legend names the question.
                 let radio = |c: &ElementRef| attr(c, "type").eq_ignore_ascii_case("radio");
+                let explained: HashSet<&str> = fields
+                    .iter()
+                    .filter(|c| !attr(c, "toolparamdescription").is_empty())
+                    .map(|c| attr(c, "name"))
+                    .collect();
                 let mut unclear: Vec<&str> = fields
                     .iter()
                     .filter(|c| !attr(c, "name").is_empty())
                     .filter(|c| {
                         if radio(c) {
-                            !inside(c, "fieldset").iter().any(|f| {
-                                f.child_elements().any(|l| l.value().name() == "legend" && !text(l).trim().is_empty())
-                            }) && !fields.iter().any(|o| {
-                                attr(o, "name") == attr(c, "name") && !attr(o, "toolparamdescription").is_empty()
-                            })
+                            !inside(c, "fieldset")
+                                .iter()
+                                .any(|f| f.child_elements().any(|l| l.value().name() == "legend" && filled(&l)))
+                                && !explained.contains(attr(c, "name"))
                         } else {
                             !described(c)
                         }
@@ -189,6 +217,14 @@ mod tests {
         let two = page(&tool("<input required><textarea required></textarea><input>")).results(WEBMCP_FORMS);
         assert!(two[0].message.ends_with("2 required fields have no name"), "{}", two[0].message);
         assert!(two[1].message.ends_with("(1 without)"), "{}", two[1].message);
+    }
+
+    #[test]
+    fn huge_pages_are_cut_short() {
+        let body: String = (0..20_000)
+            .map(|i| format!(r#"<form id="f{i}" toolname="t" tooldescription="d"></form><input name="a" form="f{i}">"#))
+            .collect();
+        assert_eq!(super::forms(&scraper::Html::parse_document(&body)).len(), super::MAX_FORMS);
     }
 
     /// Each case was run in Chrome 159, which reported an issue for the second list only.
