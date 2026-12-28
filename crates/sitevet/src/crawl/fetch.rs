@@ -32,7 +32,8 @@ pub(crate) struct Fetcher {
 
 struct HostState {
     permits: Semaphore,
-    next_start: Mutex<Instant>,
+    /// On tokio's clock, which a test can pause.
+    next_start: Mutex<tokio::time::Instant>,
 }
 
 #[derive(Debug)]
@@ -182,7 +183,10 @@ impl Fetcher {
         hosts
             .entry(key)
             .or_insert_with(|| {
-                Arc::new(HostState { permits: Semaphore::new(self.per_host), next_start: Mutex::new(Instant::now()) })
+                Arc::new(HostState {
+                    permits: Semaphore::new(self.per_host),
+                    next_start: Mutex::new(tokio::time::Instant::now()),
+                })
             })
             .clone()
     }
@@ -194,7 +198,7 @@ impl Fetcher {
         }
         let wait = {
             let mut next = host.next_start.lock().unwrap_or_else(|e| e.into_inner());
-            let now = Instant::now();
+            let now = tokio::time::Instant::now();
             let start = (*next).max(now);
             *next = start + self.delay;
             start - now
@@ -314,6 +318,40 @@ fn redact(url: &Url) -> String {
     let mut u = url.clone();
     u.set_query(None);
     u.to_string()
+}
+
+#[cfg(test)]
+mod delay_tests {
+    use std::time::Duration;
+
+    use tokio::time::{Instant, sleep};
+    use url::Url;
+
+    use super::Fetcher;
+
+    /// FR-CRAWL-06 on a paused clock, so a slow machine can't change the result.
+    #[tokio::test(start_paused = true)]
+    async fn starts_to_one_host_are_a_full_delay_apart() {
+        let url = Url::parse("http://a.test/").unwrap();
+        let (delay, second) = (Duration::from_millis(500), Duration::from_secs(1));
+        let fetcher = Fetcher::new("test".into(), url.origin(), 5, delay, second, false).unwrap();
+        let host = fetcher.host(&url);
+        let began = Instant::now();
+        let turn = || async {
+            fetcher.wait_turn(&host).await;
+            began.elapsed().as_millis()
+        };
+        let (a, b, c) = tokio::join!(turn(), turn(), turn());
+        assert_eq!([a, b, c], [0, 500, 1000]);
+        // Time already spent since the last start counts, and idle time is not saved up.
+        sleep(Duration::from_millis(200)).await;
+        assert_eq!(turn().await, 1500);
+        sleep(Duration::from_secs(3)).await;
+        assert_eq!([turn().await, turn().await], [4500, 5000]);
+        // Another host has its own turn.
+        fetcher.wait_turn(&fetcher.host(&Url::parse("http://b.test/").unwrap())).await;
+        assert_eq!(began.elapsed().as_millis(), 5000);
+    }
 }
 
 #[cfg(test)]

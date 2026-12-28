@@ -98,24 +98,22 @@ async fn sitemap_only_page_is_crawled() {
     assert!(!paths(&report).contains(&"/orphan.html".to_string()));
 }
 
-/// FR-CRAWL-06: with delay_ms = 500, request starts to one host are at least 500 ms apart.
+/// FR-CRAWL-06: with delay_ms = 500, a whole audit keeps to the delay. The gaps themselves are
+/// tested on a paused clock in `fetch.rs`: the server only sees arrivals, and those can bunch up on
+/// a slow machine. An arrival is never early, so request n comes at least n * 500 ms in.
 #[tokio::test]
 async fn per_host_delay_spaces_requests() {
     let fx = Fixture::start(chain_site(4, Duration::ZERO)).await;
     let mut options = Options::default();
     options.delay_ms = 500;
+    let began = std::time::Instant::now();
     audit(&fx.url("/"), options).await.unwrap();
     let hits = fx.hits();
     assert!(hits.len() >= 6, "robots, sitemap and 4 pages: {}", hits.len());
-    // The server stamps arrival, which trails the client's start by a few ms, more when a request
-    // opens a new connection or the OS timer is coarse (the first request on a Windows runner has
-    // arrived 55 ms late). So each gap, and the whole run, get 100 ms of slack.
-    for pair in hits.windows(2) {
-        let gap = pair[1].at.duration_since(pair[0].at);
-        assert!(gap >= Duration::from_millis(400), "{} then {}: {gap:?}", pair[0].path, pair[1].path);
+    for (n, hit) in hits.iter().enumerate() {
+        let at = hit.at.duration_since(began);
+        assert!(at >= Duration::from_millis(500 * n as u64), "request {n}, {}: {at:?}", hit.path);
     }
-    let span = hits[hits.len() - 1].at.duration_since(hits[0].at);
-    assert!(span >= Duration::from_millis(500 * (hits.len() as u64 - 1) - 100), "{} requests in {span:?}", hits.len());
 }
 
 /// FR-CRAWL-07: the default user agent names sitevet, its version and the repo.
