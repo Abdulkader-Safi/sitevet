@@ -399,4 +399,21 @@ mod tests {
             ["https://b.com/c.json", "https://a.com/en/h-ard.json", "https://a.com/t.json"]
         );
     }
+
+    /// A public site must not steer the audit to a private address through its ARD links. The
+    /// fetcher refuses both an IP address and a name that resolves to one.
+    #[tokio::test]
+    async fn private_ard_links_are_never_requested() {
+        use std::time::Duration;
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = server.local_addr().unwrap().port();
+        let start = url::Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
+        let second = Duration::from_secs(1);
+        let fetcher =
+            crate::crawl::Fetcher::new("test".into(), start.origin(), 1, Duration::ZERO, second, true).unwrap();
+        let links = ["127.0.0.1", "localhost", "[::ffff:127.0.0.1]"].map(|h| format!("http://{h}:{port}/ard.json"));
+        let ard = super::load(&fetcher, &start, &Default::default(), &links).await;
+        assert!(matches!(ard, super::Ard::Found(m) if m.entries == 0 && m.errors.len() == 1));
+        assert!(tokio::time::timeout(Duration::from_millis(100), server.accept()).await.is_err(), "it connected");
+    }
 }
