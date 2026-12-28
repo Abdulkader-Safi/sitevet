@@ -236,6 +236,7 @@ Style: a Rust library API, plus a CLI that maps onto it. Library errors are a `s
 - `render(&AuditReport, Format) -> String` with `Format::{Json, Markdown, Html}` (FR-API-05, FR-REPORT-01 to FR-REPORT-04). HTML takes `RenderOptions { screenshot_dir }` through `render_with`.
 - `diff(&AuditReport, &AuditReport) -> ReportDiff` (FR-HIST-04).
 - `all_rules() -> Vec<Arc<dyn Rule>>`, `all_collectors()`, `select_rules(&Options)` (FR-EXT-01, FR-CLI-06).
+- `categories() -> &'static [Category]`: `id`, `name` and `needs_browser` per category (FR-RULE-04).
 - `report_schema() -> &'static str`: the JSON Schema (FR-REPORT-01).
 
 ### Library: extending

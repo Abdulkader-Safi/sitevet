@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use askama::Template;
 
 use super::{AuditReport, CategoryScore, Finding, Metric, MetricBody, MetricCell, PageResult, Status, ValueStatus};
+use crate::categories;
 
 /// Output format for [`render`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,34 +71,13 @@ const CSS: &str = include_str!("../../assets/report.css");
 /// Theme switch, search, category filter and sort. The report reads fine without it.
 const JS: &str = include_str!("../../assets/report.js");
 
-/// The TS package's category names and order, then sitevet's own.
-const CATEGORIES: [(&str, &str); 17] = [
-    ("core-seo", "Core SEO"),
-    ("content", "Content"),
-    ("links", "Links"),
-    ("images", "Images"),
-    ("structured-data", "Structured data"),
-    ("security", "Security"),
-    ("crawlability", "Crawlability"),
-    ("url-structure", "URL structure"),
-    ("social-media", "Social media"),
-    ("internationalization", "Internationalization"),
-    ("legal", "Legal"),
-    ("analytics", "Analytics"),
-    ("eeat", "E-E-A-T"),
-    ("accessibility", "Accessibility"),
-    ("performance", "Performance"),
-    ("answer-engine", "Answer engine"),
-    ("site", "Site-wide"),
-];
-
 fn category_name(id: &str) -> String {
-    CATEGORIES.iter().find(|(c, _)| *c == id).map_or_else(|| id.to_string(), |(_, n)| n.to_string())
+    categories().iter().find(|c| c.id == id).map_or(id, |c| c.name).to_string()
 }
 
 /// Known categories first in their order, then the rest alphabetically.
 fn category_rank(id: &str) -> (usize, String) {
-    (CATEGORIES.iter().position(|(c, _)| *c == id).unwrap_or(CATEGORIES.len()), id.to_string())
+    (categories().iter().position(|c| c.id == id).unwrap_or(usize::MAX), id.to_string())
 }
 
 fn status_word(s: Status) -> &'static str {

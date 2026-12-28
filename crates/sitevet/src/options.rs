@@ -23,7 +23,7 @@ pub const MAX_PAGES_CAP: u32 = 10_000;
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Options {
-    /// Categories to run. Empty means all.
+    /// Categories to run, by ID (`sitevet rules` or `categories()` list them). Empty means all.
     pub only: Vec<String>,
     /// Categories to leave out.
     pub skip: Vec<String>,
@@ -165,6 +165,16 @@ impl Options {
     /// Checks limits and feature requirements.
     pub fn validate(&self) -> Result<()> {
         let bad = |field: &str, reason: String| Err(Error::InvalidOptions { field: field.into(), reason });
+        // The categories of an app's own rules and collectors count too.
+        let own_rules = self.rules.iter().flatten().map(|r| r.meta().category);
+        let own_collectors = self.collectors.iter().flatten().map(|c| c.meta().category);
+        let known: Vec<&str> =
+            crate::categories().iter().map(|c| c.id).chain(own_rules).chain(own_collectors).collect();
+        for (field, list) in [("only", &self.only), ("skip", &self.skip)] {
+            if let Some(c) = list.iter().find(|c| !known.contains(&c.as_str())) {
+                return bad(field, unknown_category_reason(c, &known));
+            }
+        }
         if self.max_pages == 0 || self.max_pages > MAX_PAGES_CAP {
             return bad("max_pages", format!("must be from 1 to {MAX_PAGES_CAP} (the cap), got {}", self.max_pages));
         }
@@ -200,11 +210,23 @@ impl Options {
 
 /// "unknown key, did you mean `x`?" with the closest valid key, when one is close.
 pub fn unknown_key_reason(key: &str, valid: &[&str]) -> String {
-    let closest = valid.iter().map(|v| (edit_distance(key, v), *v)).min();
-    match closest {
-        Some((d, v)) if d <= 3.max(key.len() / 3) => format!("unknown key, did you mean `{v}`?"),
-        _ => "unknown key".to_string(),
+    match closest(key, valid) {
+        Some(v) => format!("unknown key, did you mean `{v}`?"),
+        None => "unknown key".to_string(),
     }
+}
+
+/// Names the closest category ("Core SEO" finds `core-seo`), or lists them all.
+fn unknown_category_reason(name: &str, valid: &[&str]) -> String {
+    match closest(&name.trim().to_lowercase().replace([' ', '_'], "-"), valid) {
+        Some(v) => format!("unknown category `{name}`, did you mean `{v}`?"),
+        None => format!("unknown category `{name}`, use one of: {}", valid.join(", ")),
+    }
+}
+
+fn closest<'a>(key: &str, valid: &[&'a str]) -> Option<&'a str> {
+    let (d, v) = valid.iter().map(|v| (edit_distance(key, v), *v)).min()?;
+    (d <= 3.max(key.len() / 3)).then_some(v)
 }
 
 /// Levenshtein distance.
@@ -302,6 +324,67 @@ mod tests {
         o.media = true;
         let err = o.validate().unwrap_err().to_string();
         assert_eq!(err, "invalid option `media`: image size probes are planned and not built yet");
+    }
+
+    /// A typo used to run 0 checks and score 100.
+    #[test]
+    fn unknown_categories_are_errors() {
+        let only = |c: &str| {
+            let mut o = Options::default();
+            o.only = vec!["security".into(), c.into()];
+            o.validate().map_err(|e| e.to_string())
+        };
+        for c in crate::categories() {
+            assert_eq!(only(c.id), Ok(()));
+        }
+        for (typo, id) in [("core-sea", "core-seo"), ("Core SEO", "core-seo"), ("E-E-A-T", "eeat")] {
+            assert_eq!(
+                only(typo).unwrap_err(),
+                format!("invalid option `only`: unknown category `{typo}`, did you mean `{id}`?")
+            );
+        }
+        let err = only("zzzzzzzzz").unwrap_err();
+        assert!(err.contains("use one of: core-seo, content, "), "{err}");
+        let mut o = Options::default();
+        o.skip = vec!["linkz".into()];
+        assert!(o.validate().unwrap_err().to_string().contains("`skip`"));
+    }
+
+    /// An app's own rule brings its own category.
+    #[test]
+    fn custom_rule_categories_are_known() {
+        struct Own;
+        impl Rule for Own {
+            fn meta(&self) -> crate::RuleMeta {
+                crate::RuleMeta::new("brand/x", "brand", "X", crate::Severity::Info, crate::Stage::Dom)
+            }
+            fn run(&self, _: &crate::RuleCx<'_>) -> Vec<crate::RuleResult> {
+                Vec::new()
+            }
+        }
+        let mut o = Options::default();
+        o.only = vec!["brand".into()];
+        assert!(o.validate().is_err());
+        o.rules = Some(vec![Arc::new(Own)]);
+        assert!(o.validate().is_ok());
+    }
+
+    /// The list covers every rule and collector, and `needs_browser` matches their stages.
+    #[test]
+    fn categories_match_the_registry() {
+        let mut stages: std::collections::BTreeMap<&str, Vec<crate::Stage>> = Default::default();
+        for r in crate::all_rules() {
+            stages.entry(r.meta().category).or_default().push(r.meta().stage);
+        }
+        for c in crate::all_collectors() {
+            stages.entry(c.meta().category).or_default().push(c.meta().stage);
+        }
+        stages.entry("site").or_default().push(crate::Stage::Dom); // the site-wide measurements
+        let listed: std::collections::BTreeMap<_, _> =
+            crate::categories().iter().map(|c| (c.id, c.needs_browser)).collect();
+        let expected: std::collections::BTreeMap<_, _> =
+            stages.into_iter().map(|(c, s)| (c, s.iter().all(|s| *s == crate::Stage::Rendered))).collect();
+        assert_eq!(listed, expected);
     }
 
     #[test]

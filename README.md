@@ -97,6 +97,7 @@ From the terminal:
 sitevet audit https://example.com --out report.html
 sitevet audit https://example.com --format json --fail-under 85 > report.json
 sitevet audit https://example.com --browser --out report.html   # needs Chrome or Chromium
+sitevet audit https://example.com --only core-seo,crawlability,structured-data   # only these categories
 sitevet rules --category security
 sitevet history                                   # saved runs, newest first
 sitevet audit https://example.com --baseline last --out report.html

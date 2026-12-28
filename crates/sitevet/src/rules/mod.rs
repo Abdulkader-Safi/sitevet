@@ -359,6 +359,55 @@ pub(crate) fn select_collectors(options: &Options) -> Vec<Arc<dyn Collector>> {
     collectors.into_iter().filter(|c| wanted(options, c.meta().category)).collect()
 }
 
+/// A category of checks, for [`Options::only`] and [`Options::skip`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct Category {
+    /// What `only` and `skip` take, e.g. `core-seo`.
+    pub id: &'static str,
+    /// The name reports show, e.g. "Core SEO".
+    pub name: &'static str,
+    /// True when every check in it needs `browser` or a PageSpeed Insights key.
+    pub needs_browser: bool,
+}
+
+const fn category(id: &'static str, name: &'static str) -> Category {
+    Category { id, name, needs_browser: false }
+}
+
+/// The TS package's order, then sitevet's own.
+static CATEGORIES: [Category; 17] = [
+    category("core-seo", "Core SEO"),
+    category("content", "Content"),
+    category("links", "Links"),
+    category("images", "Images"),
+    category("structured-data", "Structured data"),
+    category("security", "Security"),
+    category("crawlability", "Crawlability"),
+    category("url-structure", "URL structure"),
+    category("social-media", "Social media"),
+    category("internationalization", "Internationalization"),
+    category("legal", "Legal"),
+    category("analytics", "Analytics"),
+    category("eeat", "E-E-A-T"),
+    Category { needs_browser: true, ..category("accessibility", "Accessibility") },
+    category("performance", "Performance"),
+    category("answer-engine", "Answer engine"),
+    category("site", "Site-wide"),
+];
+
+/// Every built-in category, in report order. `answer-engine` and `site` hold measurements only,
+/// so they never get a score.
+///
+/// ```
+/// let mut options = sitevet::Options::default();
+/// options.only = sitevet::categories().iter().filter(|c| !c.needs_browser).map(|c| c.id.to_string()).collect();
+/// assert!(options.validate().is_ok());
+/// ```
+pub fn categories() -> &'static [Category] {
+    &CATEGORIES
+}
+
 pub(crate) fn wanted(options: &Options, category: &str) -> bool {
     (options.only.is_empty() || options.only.iter().any(|c| c == category))
         && !options.skip.iter().any(|c| c == category)

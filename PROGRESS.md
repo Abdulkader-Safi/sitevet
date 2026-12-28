@@ -22,7 +22,19 @@ Build log for sitevet, kept per section 13 of `docs/spec/06-build-spec.md`.
 | Update check and `sitevet update` (FR-CLI-08, FR-CLI-09) | Merged in PR #17, released in 0.7.0 on 2026-11-23 |
 | Rule fixes from issues #18 to #27 | Merged in PR #28, released in 0.8.0 on 2026-12-27 |
 | Fixes for issues #29 and #30 | Merged in PR #31, released in 0.8.1 on 2026-12-27 |
+| Category list and checked category names (FR-RULE-04) | On the branch `feat/category-list` |
 | M12 to M14     | Not started                              |
+
+## Category list and checked category names
+
+Picking categories with `only` and `skip` has worked since 0.1.0. This adds what an app needs to build a picker on it.
+
+### Decisions made
+
+- `sitevet::categories()` lists the 17 categories with ID, name and `needs_browser`. The HTML report takes its names and order from the same list.
+- An unknown name in `only` or `skip` is an error before the crawl. It used to run 0 checks and score 100, so a typo passed `--fail-under`. The categories of an app's own rules and collectors are accepted.
+- No presets such as "AIO". An app can keep its own sets, and `sitevet.toml` can hold one for the CLI.
+- Stages 03 and 05 of the spec are updated. Stage 06 still needs regenerating.
 
 ## Fixes for issues #29 and #30
 

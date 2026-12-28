@@ -64,8 +64,8 @@ Requirements say what the product must do, not how. Tech choices are in Stage 4.
   _Acceptance:_ the JSON schema test validates every finding from the fixture suite.
 - **FR-RULE-03 [Must]** One rule may emit many findings, each with its own ID override and severity (as the accessibility rule does for each axe violation).
   _Acceptance:_ a fixture with 3 axe violations yields 3 accessibility findings with distinct IDs.
-- **FR-RULE-04 [Must]** Categories must be filterable with `only` and `skip` lists.
-  _Acceptance:_ `only = ["security"]` runs only security rules and collectors, and the report has no other categories.
+- **FR-RULE-04 [Must]** Categories must be filterable with `only` and `skip` lists. An unknown category is an error that names the closest one, and the library lists every category with its ID, name and whether it needs the browser (both added 2026-12-28).
+  _Acceptance:_ `only = ["security"]` runs only security rules and collectors, and the report has no other categories. `only = ["core-sea"]` fails before the crawl and suggests `core-seo`.
 
 ### Measurements (parity with the TS package)
 
