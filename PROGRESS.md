@@ -22,7 +22,7 @@ Build log for sitevet, kept per section 13 of `docs/spec/06-build-spec.md`.
 | Update check and `sitevet update` (FR-CLI-08, FR-CLI-09) | Merged in PR #17, released in 0.7.0 on 2026-11-23 |
 | Rule fixes from issues #18 to #27 | Merged in PR #28, released in 0.8.0 on 2026-12-27 |
 | Fixes for issues #29 and #30 | Merged in PR #31, released in 0.8.1 on 2026-12-27 |
-| Category list and checked category names (FR-RULE-04) | On the branch `feat/category-list` |
+| Category list and checked category names (FR-RULE-04) | Merged in PR #32, released in 0.9.0 on 2026-12-28 |
 | M12 to M14     | Not started                              |
 
 ## Category list and checked category names
