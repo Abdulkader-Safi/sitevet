@@ -26,6 +26,11 @@ Build log for sitevet, kept per section 13 of `docs/spec/06-build-spec.md`.
 | Agentic browsing (FR-AGENT-01 to FR-AGENT-05) | Merged in PR #33, released in 0.10.0 on 2026-12-28 |
 | M12 to M14     | Not started                              |
 
+## CI on pull requests
+
+- Since 2026-12-28 a pull request runs two Linux jobs (`linux`, `msrv-deny`) in place of nine. Tests on Windows and macOS run after each merge to `main`, so check that run before tagging a release. Run workflow on the Actions page runs them on any branch.
+- Changes to only `docs/spec`, the task board, `PROGRESS.md` or `CLAUDE.md` run nothing.
+
 ## Agentic browsing
 
 A category after Lighthouse 13.9's Agentic Browsing: `llms.txt`, the ARD file, WebMCP forms and tools, plus a checklist.

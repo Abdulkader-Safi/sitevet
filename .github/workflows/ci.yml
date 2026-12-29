@@ -1,78 +1,64 @@
 name: ci
 
+# A pull request gets two Linux jobs. Windows and macOS run after the merge, or on any branch with
+# "Run workflow": macOS machines can be a long wait.
 on:
   push:
     branches: [main]
+    paths-ignore: &docs ["docs/spec/**", "docs/sitevet-todo/**", "PROGRESS.md", "CLAUDE.md"]
   pull_request:
+    paths-ignore: *docs
+  workflow_dispatch:
+
+# A new push to a pull request stops the run it replaces. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  fmt:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-      - run: cargo fmt --all --check
-
-  clippy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace
-
-  lean-library:
-    # FR-DIST-01 and FR-RENDER-06: the default library pulls in no CLI, history or browser crates.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: |
-          if cargo tree -p sitevet -e normal --prefix none | grep -E '^(clap|rusqlite|chromiumoxide) '; then
-            echo "the default library depends on clap, rusqlite or chromiumoxide"; exit 1
-          fi
-
-  browser:
-    # The rendered stage against the runner's Chrome.
+  linux:
     runs-on: ubuntu-latest
     env:
+      # Also run the rendered stage, against the runner's Chrome.
       SITEVET_TEST_CHROME: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@v2
+      - name: The default library pulls in no CLI, history or browser crates (FR-DIST-01, FR-RENDER-06)
+        run: |
+          if cargo tree -p sitevet -e normal --prefix none | grep -E '^(clap|rusqlite|chromiumoxide) '; then
+            echo "the default library depends on clap, rusqlite or chromiumoxide"; exit 1
+          fi
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: google-chrome --version
-      - run: cargo test -p sitevet --features browser --lib --test browser --test browser_cancel
+      - run: cargo test --workspace --all-features
 
-  msrv:
+  # The oldest supported Rust, then licences and advisories.
+  msrv-deny:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.89
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --workspace --all-targets
+      - uses: EmbarkStudios/cargo-deny-action@v2
 
-  deny:
-    runs-on: ubuntu-latest
+  windows-macos:
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace

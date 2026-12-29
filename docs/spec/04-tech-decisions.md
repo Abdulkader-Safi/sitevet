@@ -134,7 +134,7 @@ For each decision: what was chosen, what else was considered, and why, traced to
 
 ## CI and distribution
 
-- **Choice:** GitHub Actions: `fmt`, `clippy -D warnings`, tests on all three desktop OSes, browser tests on Linux. Releases with cargo-dist 0.34: GitHub Releases binaries for the five targets (Linux as static musl), a shell installer and a PowerShell installer, and the Homebrew tap (FR-DIST-02, FR-DIST-03). `cargo publish` for both crates.
+- **Choice:** GitHub Actions: `fmt`, `clippy -D warnings`, tests on all three desktop OSes, browser tests on Linux. Since 2026-12-28 a pull request runs on Linux only, and Windows and macOS run after the merge, because macOS runners can take 15 minutes to start. Releases with cargo-dist 0.34: GitHub Releases binaries for the five targets (Linux as static musl), a shell installer and a PowerShell installer, and the Homebrew tap (FR-DIST-02, FR-DIST-03). `cargo publish` for both crates.
 - **Considered:** hand-written release workflows (rejected: cargo-dist does all of it from `Cargo.toml` metadata).
 - **Why:** FR-DIST-01 to FR-DIST-03.
 - **Landmines:** musl builds need rustls (chosen) and the bundled SQLite (chosen). Check that chromiumoxide builds for musl in M0.

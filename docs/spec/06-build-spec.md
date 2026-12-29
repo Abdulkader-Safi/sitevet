@@ -31,7 +31,7 @@ sitevet is a website audit engine in Rust, shipped as a library crate (`sitevet`
 | CLI                                      | clap 4.6 derive, toml 1.2, anstream and anstyle, anyhow                                                                               |
 | Errors and logs                          | thiserror 2.0 (library), tracing 0.1                                                                                                  |
 | Testing                                  | cargo test, wiremock 0.6 fixture server, insta 1.49, jsonschema 0.61, assert_cmd                                                      |
-| CI                                       | GitHub Actions: fmt, clippy, tests on three OSes, browser tests on Linux, cargo deny                                                  |
+| CI                                       | GitHub Actions: fmt, clippy, tests on three OSes, browser tests on Linux, cargo deny; pull requests run on Linux only |
 | Distribution                             | crates.io (both crates), cargo-dist 0.34: GitHub Releases for 5 targets, installers for shell and PowerShell, Homebrew tap            |
 | Docs                                     | README, docs.rs, CONTRIBUTING.md, generated `docs/rules.md`                                                                           |
 | Hosting, database server, auth, payments | none: local library and CLI                                                                                                           |
