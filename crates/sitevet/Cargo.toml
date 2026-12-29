@@ -51,7 +51,7 @@ url.workspace = true
 [dev-dependencies]
 insta.workspace = true
 jsonschema.workspace = true
-tokio = { workspace = true, features = ["io-util"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }
 wiremock.workspace = true
 
 [lints]
